@@ -1,0 +1,33 @@
+﻿# Recursos gestionados por Terraform
+# Generado: 2026-11-29T17:19:43.0321483+01:00
+
+$ terraform -chdir=infra/environments/lab state list
+module.compute.data.aws_ami.al2023
+module.compute.data.aws_iam_policy_document.ec2_assume_role
+module.compute.data.aws_iam_policy_document.secret_read
+module.compute.aws_iam_instance_profile.host
+module.compute.aws_iam_role.host
+module.compute.aws_iam_role_policy.secret_read
+module.compute.aws_iam_role_policy_attachment.ssm
+module.compute.aws_instance.host
+module.compute.aws_volume_attachment.data
+module.network.data.aws_availability_zones.available
+module.network.aws_internet_gateway.this
+module.network.aws_route_table.private
+module.network.aws_route_table.public
+module.network.aws_route_table_association.private[0]
+module.network.aws_route_table_association.private[1]
+module.network.aws_route_table_association.public[0]
+module.network.aws_security_group.app
+module.network.aws_subnet.private[0]
+module.network.aws_subnet.private[1]
+module.network.aws_subnet.public[0]
+module.network.aws_vpc.this
+module.secrets.aws_secretsmanager_secret.app
+module.secrets.aws_secretsmanager_secret_version.app
+module.secrets.random_password.app_secret
+module.secrets.random_password.internal_api_key
+module.secrets.random_password.jwt_secret
+module.secrets.random_password.postgres
+module.secrets.random_password.redis
+module.storage.aws_ebs_volume.data

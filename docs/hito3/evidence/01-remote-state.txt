@@ -1,0 +1,52 @@
+﻿# Backend remoto S3 y bloqueo nativo
+# Generado: 2026-11-29T17:18:55.2139852+01:00
+
+$ terraform -chdir=infra/bootstrap output -no-color
+aws_region = "eu-west-1"
+backend_config = <<EOT
+bucket       = "crime-board-tfstate-f59facaf"
+key          = "hito3/lab/terraform.tfstate"
+region       = "eu-west-1"
+encrypt      = true
+use_lockfile = true
+
+EOT
+state_bucket_arn = "arn:aws:s3:::crime-board-tfstate-f59facaf"
+state_bucket_name = "crime-board-tfstate-f59facaf"
+
+$ aws s3api get-bucket-versioning --bucket crime-board-tfstate-f59facaf
+{
+    "Status": "Enabled"
+}
+
+$ aws s3api get-bucket-encryption --bucket crime-board-tfstate-f59facaf
+{
+    "ServerSideEncryptionConfiguration": {
+        "Rules": [
+            {
+                "ApplyServerSideEncryptionByDefault": {
+                    "SSEAlgorithm": "AES256"
+                },
+                "BucketKeyEnabled": true,
+                "BlockedEncryptionTypes": {
+                    "EncryptionType": [
+                        "SSE-C"
+                    ]
+                }
+            }
+        ]
+    }
+}
+
+$ aws s3api get-public-access-block --bucket crime-board-tfstate-f59facaf
+{
+    "PublicAccessBlockConfiguration": {
+        "BlockPublicAcls": true,
+        "IgnorePublicAcls": true,
+        "BlockPublicPolicy": true,
+        "RestrictPublicBuckets": true
+    }
+}
+
+$ aws s3 ls s3://crime-board-tfstate-f59facaf/hito3/lab/
+2026-11-29 17:16:34      61031 terraform.tfstate

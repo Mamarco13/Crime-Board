@@ -1,0 +1,153 @@
+﻿# Red, subredes y grupo de seguridad
+# Generado: 2026-11-29T17:20:04.9605602+01:00
+
+$ aws ec2 describe-vpcs --vpc-ids vpc-0a51083ec51987e59 --query 'Vpcs[0].{VpcId:VpcId,Cidr:CidrBlock,DnsSupport:EnableDnsSupport,DnsHostnames:EnableDnsHostnames}' --output json
+{
+    "VpcId": "vpc-0a51083ec51987e59",
+    "Cidr": "10.42.0.0/16",
+    "DnsSupport": null,
+    "DnsHostnames": null
+}
+
+$ aws ec2 describe-subnets --filters 'Name=vpc-id,Values=vpc-0a51083ec51987e59' --query "Subnets[].{Id:SubnetId,Cidr:CidrBlock,Az:AvailabilityZone,PublicIp:MapPublicIpOnLaunch,Name:Tags[?Key=='Name']|[0].Value}" --output table
+------------------------------------------------------------------------------------------------------------
+|                                              DescribeSubnets                                             |
++------------+----------------+----------------------------+-----------------------------------+-----------+
+|     Az     |     Cidr       |            Id              |               Name                | PublicIp  |
++------------+----------------+----------------------------+-----------------------------------+-----------+
+|  eu-west-1a|  10.42.10.0/24 |  subnet-089136263bcf23c05  |  crime-board-hito3-lab-public-1   |  True     |
+|  eu-west-1a|  10.42.20.0/24 |  subnet-06d2e7a10679e714a  |  crime-board-hito3-lab-private-1  |  False    |
+|  eu-west-1b|  10.42.21.0/24 |  subnet-07bc8598f20071b69  |  crime-board-hito3-lab-private-2  |  False    |
++------------+----------------+----------------------------+-----------------------------------+-----------+
+
+$ aws ec2 describe-route-tables --filters 'Name=vpc-id,Values=vpc-0a51083ec51987e59' --query "RouteTables[].{Name:Tags[?Key=='Name']|[0].Value,Routes:Routes[].{Destination:DestinationCidrBlock,Gateway:GatewayId}}" --output json
+[
+    {
+        "Name": "crime-board-hito3-lab-private-rt",
+        "Routes": [
+            {
+                "Destination": "10.42.0.0/16",
+                "Gateway": "local"
+            }
+        ]
+    },
+    {
+        "Name": "crime-board-hito3-lab-public-rt",
+        "Routes": [
+            {
+                "Destination": "10.42.0.0/16",
+                "Gateway": "local"
+            },
+            {
+                "Destination": "0.0.0.0/0",
+                "Gateway": "igw-025ffd2f490541815"
+            }
+        ]
+    },
+    {
+        "Name": null,
+        "Routes": [
+            {
+                "Destination": "10.42.0.0/16",
+                "Gateway": "local"
+            }
+        ]
+    }
+]
+
+$ aws ec2 describe-security-groups --group-ids sg-0772b0d3fd5e17787 --query 'SecurityGroups[0].{Name:GroupName,Description:Description,Ingress:IpPermissions,Egress:IpPermissionsEgress}' --output json
+{
+    "Name": "crime-board-hito3-lab-app-20261129155455773800000007",
+    "Description": "Acceso restringido a los puertos de aplicacion desde la IP del operador",
+    "Ingress": [
+        {
+            "IpProtocol": "tcp",
+            "FromPort": 8001,
+            "ToPort": 8001,
+            "UserIdGroupPairs": [],
+            "IpRanges": [
+                {
+                    "Description": "Puerto de aplicacion 8001 (solo operador)",
+                    "CidrIp": "203.0.113.10/32"
+                }
+            ],
+            "Ipv6Ranges": [],
+            "PrefixListIds": []
+        },
+        {
+            "IpProtocol": "tcp",
+            "FromPort": 8004,
+            "ToPort": 8004,
+            "UserIdGroupPairs": [],
+            "IpRanges": [
+                {
+                    "Description": "Puerto de aplicacion 8004 (solo operador)",
+                    "CidrIp": "203.0.113.10/32"
+                }
+            ],
+            "Ipv6Ranges": [],
+            "PrefixListIds": []
+        },
+        {
+            "IpProtocol": "tcp",
+            "FromPort": 8000,
+            "ToPort": 8000,
+            "UserIdGroupPairs": [],
+            "IpRanges": [
+                {
+                    "Description": "Puerto de aplicacion 8000 (solo operador)",
+                    "CidrIp": "203.0.113.10/32"
+                }
+            ],
+            "Ipv6Ranges": [],
+            "PrefixListIds": []
+        },
+        {
+            "IpProtocol": "tcp",
+            "FromPort": 8003,
+            "ToPort": 8003,
+            "UserIdGroupPairs": [],
+            "IpRanges": [
+                {
+                    "Description": "Puerto de aplicacion 8003 (solo operador)",
+                    "CidrIp": "203.0.113.10/32"
+                }
+            ],
+            "Ipv6Ranges": [],
+            "PrefixListIds": []
+        },
+        {
+            "IpProtocol": "tcp",
+            "FromPort": 8002,
+            "ToPort": 8002,
+            "UserIdGroupPairs": [],
+            "IpRanges": [
+                {
+                    "Description": "Puerto de aplicacion 8002 (solo operador)",
+                    "CidrIp": "203.0.113.10/32"
+                }
+            ],
+            "Ipv6Ranges": [],
+            "PrefixListIds": []
+        }
+    ],
+    "Egress": [
+        {
+            "IpProtocol": "-1",
+            "UserIdGroupPairs": [],
+            "IpRanges": [
+                {
+                    "Description": "Salida a Internet para aprovisionamiento y GHCR",
+                    "CidrIp": "0.0.0.0/0"
+                }
+            ],
+            "Ipv6Ranges": [],
+            "PrefixListIds": []
+        }
+    ]
+}
+
+$ aws ec2 describe-security-groups --group-ids sg-0772b0d3fd5e17787 --filters 'Name=ip-permission.from-port,Values=22' --query 'length(SecurityGroups)' --output text
+0
+
+# El último comando devuelve 0: no hay ninguna regla de entrada para el puerto 22.

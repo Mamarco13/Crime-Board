@@ -1,0 +1,24 @@
+﻿# Verificación de ejecución de contenedores desde GHCR
+# Host: i-0aa6b34a978482659 (Amazon Linux 2023, Docker 25.0.14, Compose v2.29.7)
+# Acceso: AWS Systems Manager Run Command (sin SSH)
+# Fecha: 2026-11-29
+
+$ docker ps --filter name=opencrime-smoke
+NAMES             IMAGE                                                                STATUS                    PORTS
+opencrime-smoke   ghcr.io/mamarco13/crime-board/level-management-service:sha-eb9556e   Up 18 minutes (healthy)   0.0.0.0:8000->8000/tcp
+
+$ curl -fsS http://127.0.0.1:8000/health
+{"status":"ok","service":"level-management"}
+
+$ docker inspect --format 'image={{.Config.Image}} user={{.Config.User}} health={{.State.Health.Status}}' opencrime-smoke
+image=ghcr.io/mamarco13/crime-board/level-management-service:sha-eb9556e user=10001:10001 health=healthy
+
+$ docker image inspect ghcr.io/mamarco13/crime-board/level-management-service:sha-eb9556e --format 'digest={{index .RepoDigests 0}}'
+digest=ghcr.io/mamarco13/crime-board/level-management-service@sha256:336703a087679648b277662ebed5792a1b769f2eb78791afd82ae9349e17f695
+
+$ docker stop opencrime-smoke && docker rm opencrime-smoke
+opencrime-smoke
+
+# Resultado: la imagen publicada por el CI del Hito 2 se descarga, arranca como
+# usuario no-root (10001), supera su health check y responde por HTTP. No se
+# modificó compose.yaml ni .github/workflows/ci.yml.

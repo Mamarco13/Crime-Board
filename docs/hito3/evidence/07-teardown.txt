@@ -1,0 +1,88 @@
+# Verificación de apagado (teardown)
+
+## Destrucción del entorno de laboratorio
+
+```text
+$ terraform destroy -auto-approve
+module.compute.aws_volume_attachment.data: Still destroying... [id=vai-2435441846, 00m10s elapsed]
+module.network.aws_internet_gateway.this: Still destroying... [id=igw-025ffd2f490541815, 00m10s elapsed]
+module.storage.aws_ebs_volume.data: Still destroying... [id=vol-07d6a72d586b87d3b, 00m10s elapsed]
+module.compute.aws_instance.host: Still destroying... [id=i-0aa6b34a978482659, 00m10s elapsed]
+module.network.aws_internet_gateway.this: Still destroying... [id=igw-025ffd2f490541815, 00m20s elapsed]
+module.compute.aws_instance.host: Still destroying... [id=i-0aa6b34a978482659, 00m20s elapsed]
+module.network.aws_internet_gateway.this: Still destroying... [id=igw-025ffd2f490541815, 00m30s elapsed]
+module.compute.aws_instance.host: Still destroying... [id=i-0aa6b34a978482659, 00m30s elapsed]
+module.compute.aws_instance.host: Still destroying... [id=i-0aa6b34a978482659, 00m40s elapsed]
+Destroy complete! Resources: 25 destroyed.
+```
+
+Resultado: **25 recursos destruidos** (instancia EC2, volumen EBS, VPC, subredes,
+grupo de seguridad, reglas, IAM role/profile/policies, secreto de Secrets Manager
+y contraseñas generadas).
+
+## Destrucción del backend remoto (opcional, para coste cero)
+
+```text
+$ terraform destroy -auto-approve -var=force_destroy_state_bucket=true
+aws_s3_bucket_versioning.state: Destruction complete after 1s
+aws_s3_bucket_server_side_encryption_configuration.state: Destruction complete after 1s
+aws_s3_bucket_ownership_controls.state: Destruction complete after 1s
+aws_s3_bucket_policy.state: Destruction complete after 1s
+aws_s3_bucket_public_access_block.state: Destruction complete after 1s
+aws_s3_bucket.state: Destruction complete after 1s
+random_id.suffix: Destruction complete after 0s
+Destroy complete! Resources: 7 destroyed.
+```
+
+Resultado: **7 recursos destruidos** (bucket S3 de estado, versionado, cifrado,
+política, bloqueo público y ownership controls). El bucket se vació de forma
+explícita con `force_destroy` porque era un laboratorio desechable.
+
+## Auditoría posterior en la cuenta AWS
+
+```text
+$ aws ec2 describe-instances --filters "Name=instance-state-name,Values=pending,running,stopping,stopped"
+[]
+
+$ aws ec2 describe-volumes
+[]
+
+$ aws s3 ls
+2026-09-19 17:24:59 <bucket-preexistente-ajeno>
+
+$ aws dynamodb list-tables
+{
+    "TableNames": []
+}
+
+$ aws secretsmanager list-secrets
+[]
+
+$ aws ec2 describe-addresses
+[]
+
+$ aws ec2 describe-vpcs --filters "Name=is-default,Values=false"
+[]
+```
+
+No queda ninguna instancia, volumen, IP elástica, VPC, tabla DynamoDB ni secreto
+del Hito 3. El único bucket S3 de la cuenta (`<bucket-preexistente-ajeno>`) es
+preexistente y ajeno a este proyecto.
+
+## Coste residual
+
+```text
+$ aws budgets describe-budget --account-id <AWS_ACCOUNT_ID> --budget-name "My Zero-Spend Budget"
+{
+    "Name": "My Zero-Spend Budget",
+    "Limit": {"Amount": "1.0", "Unit": "USD"},
+    "Spend": {
+        "ActualSpend": {"Amount": "0.0", "Unit": "USD"},
+        "ForecastedSpend": {"Amount": "0.002", "Unit": "USD"}
+    }
+}
+```
+
+El presupuesto de 1 USD sigue activo. El gasto real notificado es 0,00 USD; la
+previsión de 0,002 USD corresponde a la ventana de facturación y no a recursos
+activos. Tras el teardown no hay nada encendido.

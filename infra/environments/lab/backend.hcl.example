@@ -1,0 +1,14 @@
+# Copia este archivo como backend.hcl y rellena los valores que imprime el
+# bootstrap (`terraform output -raw backend_config`).
+#
+# backend.hcl está ignorado por Git: contiene solo nombres de recursos, pero se
+# mantiene fuera del repositorio para que cada operador use su propio backend.
+#
+# `use_lockfile = true` activa el bloqueo nativo de S3 (Terraform >= 1.10): el
+# objeto .tflock se crea con una escritura condicional y desaparece al terminar.
+
+bucket       = "crime-board-tfstate-REEMPLAZAR"
+key          = "hito3/lab/terraform.tfstate"
+region       = "eu-west-1"
+encrypt      = true
+use_lockfile = true

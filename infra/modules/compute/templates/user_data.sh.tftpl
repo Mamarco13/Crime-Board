@@ -1,0 +1,169 @@
+#!/bin/bash
+# =============================================================================
+# OpenCrime — bootstrap del host Docker (Hito 3)
+# Generado por Terraform. No contiene secretos: se leen de Secrets Manager.
+# =============================================================================
+set -euo pipefail
+
+LOG_FILE="/var/log/opencrime-bootstrap.log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+echo "[opencrime] inicio $(date -Is)"
+
+AWS_REGION="${aws_region}"
+SECRET_ARN="${secret_arn}"
+PROJECT_NAME="${project_name}"
+REPOSITORY_URL="${repository_url}"
+GHCR_IMAGE_TAG="${ghcr_image_tag}"
+
+APP_DIR="/srv/opencrime"
+DATA_DIR="/srv/opencrime-data"
+
+# -----------------------------------------------------------------------------
+# 1. Paquetes base y Docker
+# -----------------------------------------------------------------------------
+dnf install -y docker git jq unzip
+systemctl enable --now docker
+usermod -aG docker ec2-user || true
+
+install -d -m 0755 /usr/local/lib/docker/cli-plugins
+COMPOSE_VERSION="v2.29.7"
+curl -fsSL "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+
+# AWS CLI v2: paquete de AL2023 con fallback al instalador oficial.
+if ! command -v aws >/dev/null 2>&1; then
+  dnf install -y awscli-2 || {
+    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+    unzip -q /tmp/awscliv2.zip -d /tmp
+    /tmp/aws/install
+  }
+fi
+
+systemctl enable --now amazon-ssm-agent || true
+
+echo "[opencrime] docker: $(docker --version)"
+echo "[opencrime] compose: $(docker compose version)"
+
+# -----------------------------------------------------------------------------
+# 2. Volumen EBS de datos: formatear solo si está vacío y montar por UUID
+# -----------------------------------------------------------------------------
+mkdir -p "$DATA_DIR"
+ROOT_DISK=$(lsblk -no PKNAME "$(findmnt -n -o SOURCE /)" | head -n1)
+DATA_DEVICE=""
+
+for attempt in $(seq 1 60); do
+  for disk in $(lsblk -dpno NAME,TYPE | awk '$2 == "disk" {print $1}'); do
+    disk_name=$(basename "$disk")
+    if [ "$disk_name" = "$ROOT_DISK" ]; then
+      continue
+    fi
+    mountpoints=$(lsblk -no MOUNTPOINT "$disk" | tr -d '[:space:]')
+    if [ -z "$mountpoints" ]; then
+      DATA_DEVICE="$disk"
+      break 2
+    fi
+  done
+  sleep 2
+done
+
+if [ -n "$DATA_DEVICE" ]; then
+  if ! blkid "$DATA_DEVICE" >/dev/null 2>&1; then
+    echo "[opencrime] formateando volumen de datos $DATA_DEVICE"
+    mkfs.ext4 -L opencrime-data "$DATA_DEVICE"
+  fi
+  DATA_UUID=$(blkid -s UUID -o value "$DATA_DEVICE")
+  if ! grep -q "$DATA_UUID" /etc/fstab; then
+    echo "UUID=$DATA_UUID $DATA_DIR ext4 defaults,nofail 0 2" >> /etc/fstab
+  fi
+  mount -a
+  chown ec2-user:ec2-user "$DATA_DIR"
+  echo "[opencrime] volumen de datos montado en $DATA_DIR ($DATA_DEVICE)"
+else
+  echo "[opencrime] ERROR: no se encontró el volumen de datos; se continúa sin persistencia" >&2
+fi
+
+# -----------------------------------------------------------------------------
+# 3. Credenciales de runtime desde Secrets Manager
+# -----------------------------------------------------------------------------
+install -d -m 0750 -o ec2-user -g ec2-user "$APP_DIR"
+
+SECRET_JSON=$(aws secretsmanager get-secret-value \
+  --secret-id "$SECRET_ARN" \
+  --region "$AWS_REGION" \
+  --query SecretString \
+  --output text)
+
+POSTGRES_USER=$(printf '%s' "$SECRET_JSON" | jq -r '.POSTGRES_USER')
+POSTGRES_DB=$(printf '%s' "$SECRET_JSON" | jq -r '.POSTGRES_DB')
+POSTGRES_PASSWORD=$(printf '%s' "$SECRET_JSON" | jq -r '.POSTGRES_PASSWORD')
+REDIS_PASSWORD=$(printf '%s' "$SECRET_JSON" | jq -r '.REDIS_PASSWORD')
+APP_SECRET_KEY=$(printf '%s' "$SECRET_JSON" | jq -r '.APP_SECRET_KEY')
+JWT_SECRET_KEY=$(printf '%s' "$SECRET_JSON" | jq -r '.JWT_SECRET_KEY')
+INTERNAL_API_KEY=$(printf '%s' "$SECRET_JSON" | jq -r '.INTERNAL_API_KEY')
+
+ENV_FILE="$APP_DIR/.env"
+umask 077
+cat > "$ENV_FILE" <<EOF
+# Generado por Terraform/cloud-init. No editar ni versionar.
+COMPOSE_PROJECT_NAME=open-crime
+ENVIRONMENT=lab
+LOG_LEVEL=INFO
+IMAGE_TAG=$GHCR_IMAGE_TAG
+BIND_ADDRESS=127.0.0.1
+
+POSTGRES_HOST=postgres
+POSTGRES_PORT=5432
+POSTGRES_DB=$POSTGRES_DB
+POSTGRES_USER=$POSTGRES_USER
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+
+REDIS_HOST=redis
+REDIS_PORT=6379
+REDIS_DB=0
+REDIS_PASSWORD=$REDIS_PASSWORD
+REDIS_MAXMEMORY=256mb
+
+LEVEL_MANAGEMENT_SERVICE_URL=http://level-management-service:8000
+PLAYGROUND_ENGINE_SERVICE_URL=http://playground-engine-service:8000
+USER_SERVICE_URL=http://user-service:8000
+RATING_SERVICE_URL=http://rating-service:8000
+PROGRESS_SERVICE_URL=http://progress-service:8000
+PROGRESS_ENABLED=true
+PROGRESS_TIMEOUT_SECONDS=0.8
+
+APP_SECRET_KEY=$APP_SECRET_KEY
+JWT_SECRET_KEY=$JWT_SECRET_KEY
+JWT_ALGORITHM=HS256
+JWT_ISSUER=crime-board-user-service
+ACCESS_TOKEN_EXPIRE_MINUTES=720
+INTERNAL_API_KEY=$INTERNAL_API_KEY
+CORS_ALLOW_ORIGINS=*
+EOF
+chown ec2-user:ec2-user "$ENV_FILE"
+chmod 0600 "$ENV_FILE"
+
+# -----------------------------------------------------------------------------
+# 4. Repositorio (compose.yaml y artefactos del Hito 2) sin secretos
+# -----------------------------------------------------------------------------
+if [ ! -d "$APP_DIR/repo/.git" ]; then
+  sudo -u ec2-user git clone --depth 1 "$REPOSITORY_URL" "$APP_DIR/repo" || true
+fi
+
+# -----------------------------------------------------------------------------
+# 5. Marcador de finalización para la verificación por SSM
+# -----------------------------------------------------------------------------
+{
+  echo "completed_at=$(date -Is)"
+  echo "instance_region=$AWS_REGION"
+  echo "data_device=$DATA_DEVICE"
+  echo "data_dir=$DATA_DIR"
+  echo "docker=$(docker --version)"
+  echo "compose=$(docker compose version)"
+  echo "env_file_mode=$(stat -c '%a %U:%G' "$ENV_FILE")"
+  echo "mount=$(findmnt -n -o TARGET,SOURCE,FSTYPE "$DATA_DIR" || true)"
+} > "$APP_DIR/bootstrap-complete"
+chown ec2-user:ec2-user "$APP_DIR/bootstrap-complete"
+
+echo "[opencrime] bootstrap completado $(date -Is)"
