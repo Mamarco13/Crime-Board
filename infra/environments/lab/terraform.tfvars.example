@@ -1,0 +1,10 @@
+# Copia este archivo como terraform.tfvars y ajusta el CIDR del operador.
+# No contiene secretos: las contraseñas se generan y viven en Secrets Manager.
+
+aws_region           = "eu-west-1"
+project_name         = "crime-board"
+environment          = "hito3-lab"
+allowed_ingress_cidr = "203.0.113.10/32" # Sustituye por tu IP pública /32
+instance_type        = "t3.micro"
+data_volume_size_gb  = 8
+ghcr_image_tag       = "sha-eb9556e"

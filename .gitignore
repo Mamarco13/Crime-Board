@@ -367,6 +367,36 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
+# =============================================================================
+# Terraform / OpenTofu — Hito 3
+# =============================================================================
+# Estado local, planes y directorios de inicialización. El estado real vive en
+# el backend remoto (S3 + DynamoDB), nunca en Git.
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Variables con valores reales (la plantilla sí se versiona).
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Configuración del backend por operador (solo se versiona el ejemplo).
+backend.hcl
+!backend.hcl.example
+
+# Configuración local de Terraform CLI.
+.terraformrc
+terraform.rc
+
 # Streamlit
 .streamlit/secrets.toml
 

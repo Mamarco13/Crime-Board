@@ -1,0 +1,92 @@
+# Experimento del patrón Reconciler (drift controlado)
+
+## Fase 1. Estado deseado
+
+```text
+$ terraform plan -no-color
+module.compute.aws_instance.host: Refreshing state... [id=i-0aa6b34a978482659]
+module.network.aws_route_table_association.public[0]: Refreshing state... [id=rtbassoc-09e7883cda4c8303f]
+module.compute.aws_volume_attachment.data: Refreshing state... [id=vai-2435441846]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+```
+
+## Fase 2. Inducción de drift desde la CLI de AWS (fuera de Terraform)
+
+```text
+$ aws ec2 create-tags --resources i-0aa6b34a978482659 --tags Key=Name,Value=DRIFT-DEMO-CAMBIADO
+$ aws ec2 describe-tags --filters "Name=resource-id,Values=i-0aa6b34a978482659" "Name=key,Values=Name"
+[
+    {
+        "Key": "Name",
+        "Value": "DRIFT-DEMO-CAMBIADO"
+    }
+]
+```
+
+## Fase 3. Observación: terraform plan detecta la desviación
+
+```text
+$ terraform plan -no-color
+
+  # module.compute.aws_instance.host will be updated in-place
+  ~ resource "aws_instance" "host" {
+        id                                   = "i-0aa6b34a978482659"
+      ~ tags                                 = {
+            "Environment" = "hito3-lab"
+            "Hito"        = "3"
+            "ManagedBy"   = "terraform"
+          ~ "Name"        = "DRIFT-DEMO-CAMBIADO" -> "crime-board-hito3-lab-docker-host"
+            "Owner"       = "Mamarco13"
+            "Project"     = "crime-board"
+            "Role"        = "container-host"
+        }
+      ~ tags_all                             = {
+          ~ "Name"        = "DRIFT-DEMO-CAMBIADO" -> "crime-board-hito3-lab-docker-host"
+            # (6 unchanged elements hidden)
+        }
+        # (39 unchanged attributes hidden)
+
+        # (9 unchanged blocks hidden)
+    }
+
+Plan: 0 to add, 1 to change, 0 to destroy.
+```
+
+La única diferencia es la etiqueta `Name`: el estado real (`DRIFT-DEMO-CAMBIADO`)
+no coincide con el deseado (`crime-board-hito3-lab-docker-host`). No hay cambios
+de infraestructura ni interrupción del servicio.
+
+## Fase 4. Reconciliación: terraform apply devuelve el recurso al estado declarado
+
+```text
+$ terraform apply drift.tfplan
+module.compute.aws_instance.host: Modifying... [id=i-0aa6b34a978482659]
+module.compute.aws_instance.host: Modifications complete after 2s [id=i-0aa6b34a978482659]
+Apply complete! Resources: 0 added, 1 changed, 0 destroyed.
+```
+
+## Verificación posterior
+
+```text
+$ aws ec2 describe-tags --filters "Name=resource-id,Values=i-0aa6b34a978482659" "Name=key,Values=Name"
+[
+    {
+        "Key": "Name",
+        "Value": "crime-board-hito3-lab-docker-host"
+    }
+]
+
+$ terraform plan -no-color
+module.network.aws_route_table_association.public[0]: Refreshing state... [id=rtbassoc-09e7883cda4c8303f]
+module.compute.aws_instance.host: Refreshing state... [id=i-0aa6b34a978482659]
+module.compute.aws_volume_attachment.data: Refreshing state... [id=vai-2435441846]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+```

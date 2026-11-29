@@ -269,3 +269,63 @@ monta `./services/<servicio>:/app` desde el host, de modo que `uvicorn --reload`
 refleja los cambios sin reconstruir la imagen.
 
 Sin `DATABASE_URL`, cada servicio arranca con repositorio en memoria para desarrollo y pruebas. En producción, `docker compose` inyecta PostgreSQL y los secretos compartidos.
+
+## 6. Hito 3 — Infraestructura como Código y patrón Reconciler
+
+El Hito 3 añade el aprovisionamiento declarativo del laboratorio cloud y la
+verificación práctica del patrón *Reconciler*. La explicación completa, las
+trazas y las capturas están en **[`docs/hito3/README.md`](docs/hito3/README.md)**.
+
+![Infraestructura AWS del Hito 3](docs/hito3/architecture.png)
+
+> **Figura 2.** Laboratorio AWS aprovisionado con Terraform: VPC, host Docker,
+> volumen EBS cifrado, Secrets Manager y estado remoto S3. La administración se
+> realiza por SSM, sin puerto 22 abierto.
+
+### 6.1 Qué se aprovisiona
+
+- **Red:** VPC `10.42.0.0/16`, subred pública con Internet Gateway y dos
+  subredes privadas sin NAT (reservadas para una futura persistencia gestionada).
+- **Cómputo:** instancia `t3.micro` con Amazon Linux 2023, Docker 25 y Compose
+  v2, preparada para ejecutar las imágenes del Hito 2.
+- **Persistencia:** volumen EBS `gp3` de 8 GiB cifrado, montado en
+  `/srv/opencrime-data`.
+- **Secretos:** AWS Secrets Manager con contraseñas generadas; el rol de la
+  instancia solo puede leer ese secreto.
+- **Estado:** backend S3 versionado, cifrado, privado y con bloqueo nativo
+  (`use_lockfile = true`). El estado local y los `.tfvars` están ignorados.
+
+### 6.2 Resultado verificado
+
+- Se descargó y ejecutó desde GHCR la imagen inmutable
+  `level-management-service:sha-eb9556e` como usuario `10001:10001`; el health
+  check devolvió `{"status":"ok","service":"level-management"}` sin modificar
+  `compose.yaml` ni el workflow de CI del Hito 2.
+- Se indujo un *drift* cambiando a mano la etiqueta `Name` de la instancia:
+  `terraform plan` mostró `DRIFT-DEMO-CAMBIADO -> crime-board-hito3-lab-docker-host`
+  y `terraform apply` la reconcilió. Un `plan` posterior quedó sin cambios.
+- El `terraform destroy` eliminó los 25 recursos del laboratorio y el bootstrap
+  del backend eliminó el bucket de estado. La auditoría posterior no encontró
+  instancias, volúmenes, IPs, secretos ni VPC del Hito 3.
+- **Coste:** presupuesto de 1 USD; gasto real notificado **0,00 USD**. No se
+  aprovisionaron NAT Gateway, RDS, ALB ni snapshots automáticos.
+
+### 6.3 Reproducción y apagado
+
+```bash
+cd infra/bootstrap && terraform init && terraform apply
+terraform output -raw backend_config   # pegar en environments/lab/backend.hcl
+
+cd ../environments/lab
+cp backend.hcl.example backend.hcl
+cp terraform.tfvars.example terraform.tfvars   # ajustar allowed_ingress_cidr
+terraform init -backend-config=backend.hcl
+terraform plan -out=hito3.tfplan && terraform apply hito3.tfplan
+
+# Al terminar, siempre:
+terraform destroy -auto-approve
+```
+
+> **Aviso de coste:** EC2, EBS, IPv4 pública y Secrets Manager son facturables
+> mientras existan. El flujo está pensado para crear, demostrar y destruir en la
+> misma sesión. No dejes el laboratorio encendido.

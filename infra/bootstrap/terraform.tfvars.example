@@ -1,0 +1,9 @@
+# Copia este archivo como terraform.tfvars y ajusta los valores si lo necesitas.
+# No contiene secretos.
+
+aws_region   = "eu-west-1"
+project_name = "crime-board"
+
+tags = {
+  Owner = "Mamarco13"
+}

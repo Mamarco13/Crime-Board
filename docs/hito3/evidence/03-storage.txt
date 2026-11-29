@@ -1,0 +1,19 @@
+﻿# Volumen EBS cifrado y adjunto
+# Generado: 2026-11-29T17:19:25.6000815+01:00
+
+$ aws ec2 describe-volumes --volume-ids vol-07d6a72d586b87d3b --query 'Volumes[0].{Id:VolumeId,Size:Size,Type:VolumeType,Encrypted:Encrypted,Az:AvailabilityZone,State:State,Attachments:Attachments[].{Instance:InstanceId,Device:Device,State:State}}' --output json
+{
+    "Id": "vol-07d6a72d586b87d3b",
+    "Size": 8,
+    "Type": "gp3",
+    "Encrypted": true,
+    "Az": "eu-west-1a",
+    "State": "in-use",
+    "Attachments": [
+        {
+            "Instance": "i-0aa6b34a978482659",
+            "Device": "/dev/sdf",
+            "State": "attached"
+        }
+    ]
+}
