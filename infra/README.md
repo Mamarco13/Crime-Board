@@ -10,11 +10,15 @@ completa, el experimento del patrón Reconciler y las evidencias están en
 infra/
 ├── bootstrap/          # Bucket S3 del estado remoto y bloqueo nativo
 ├── environments/lab/   # Root module del laboratorio (VPC, EC2, EBS, secretos)
-└── modules/
-    ├── network/        # VPC, subredes, rutas y security group
-    ├── storage/        # Volumen EBS cifrado
-    ├── secrets/        # Secrets Manager + contraseñas generadas
-    └── compute/        # IAM, EC2 y user-data con Docker/Compose
+├── modules/
+│   ├── network/        # VPC, subredes, rutas y security group
+│   ├── storage/        # Volumen EBS cifrado
+│   ├── secrets/        # Secrets Manager + contraseñas generadas
+│   └── compute/        # IAM, EC2 y user-data con Docker/Compose
+└── scripts/            # Ciclo de vida y alertas de gasto
+    ├── lab-up.ps1
+    ├── lab-down.ps1
+    └── lab-status.ps1
 ```
 
 ## Puesta en marcha
@@ -38,6 +42,47 @@ terraform apply hito3.tfplan
 terraform output
 ```
 
+## Ciclo de vida con scripts
+
+Los scripts de PowerShell automatizan el encendido, el apagado y la consulta de
+estado. Requieren Terraform ≥ 1.10 y AWS CLI v2 con credenciales.
+
+```powershell
+# Encender: backend + laboratorio + alerta de gasto > 0.5 USD
+.\infra\scripts\lab-up.ps1 -AlertEmail tu@email.com
+
+# Consultar estado y gasto
+.\infra\scripts\lab-status.ps1
+
+# Apagar y destruir todo (incluido el backend S3)
+.\infra\scripts\lab-down.ps1
+
+# Apagar conservando el state remoto
+.\infra\scripts\lab-down.ps1 -KeepBackend
+```
+
+`lab-up.ps1` configura (o actualiza) el budget `crime-board-lab` con avisos por
+gasto real y previsto superior a **0.5 USD**. El budget es gratuito y no se
+elimina al apagar; sigue vigilando la cuenta. El script detecta tu IP pública,
+la usa como único origen permitido y no crea una segunda instancia si ya hay una
+activa.
+
+Si PowerShell bloquea la ejecución de scripts:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\lab-up.ps1 -AlertEmail tu@email.com
+```
+
+Los scripts levantan la **infraestructura** (VPC, EC2, EBS y secretos). El stack
+de la aplicación se arranca dentro de la instancia con el `compose.yaml` del
+Hito 2, por ejemplo por SSM:
+
+```bash
+aws ssm start-session --target <instance-id>
+cd /srv/opencrime/repo
+docker compose --env-file /srv/opencrime/.env up -d --build
+```
+
 ## Reglas de seguridad
 
 - **Nunca** subas `terraform.tfstate`, `*.tfplan`, `*.tfvars` ni `backend.hcl`.
@@ -51,11 +96,20 @@ terraform output
 
 ## Apagado obligatorio
 
+La forma recomendada es el script, que destruye laboratorio y backend y verifica
+que no queda nada:
+
+```powershell
+.\infra\scripts\lab-down.ps1
+```
+
+Equivalente manual:
+
 ```bash
 cd environments/lab
 terraform destroy -auto-approve
 
-# Opcional: destruir también el backend para coste cero
+# Destruir también el backend para coste cero
 cd ../../bootstrap
 terraform destroy -auto-approve -var=force_destroy_state_bucket=true
 ```

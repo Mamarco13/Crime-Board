@@ -326,6 +326,14 @@ terraform plan -out=hito3.tfplan && terraform apply hito3.tfplan
 terraform destroy -auto-approve
 ```
 
+También hay scripts de ciclo de vida en `infra/scripts/`:
+
+```powershell
+.\infra\scripts\lab-up.ps1 -AlertEmail tu@email.com   # enciende + alerta > 0.5 USD
+.\infra\scripts\lab-status.ps1                        # estado y gasto
+.\infra\scripts\lab-down.ps1                          # apaga y destruye todo
+```
+
 > **Aviso de coste:** EC2, EBS, IPv4 pública y Secrets Manager son facturables
 > mientras existan. El flujo está pensado para crear, demostrar y destruir en la
 > misma sesión. No dejes el laboratorio encendido.
