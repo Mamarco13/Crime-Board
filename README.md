@@ -337,3 +337,29 @@ También hay scripts de ciclo de vida en `infra/scripts/`:
 > **Aviso de coste:** EC2, EBS, IPv4 pública y Secrets Manager son facturables
 > mientras existan. El flujo está pensado para crear, demostrar y destruir en la
 > misma sesión. No dejes el laboratorio encendido.
+
+## 7. Hito 4 — Despliegue Continuo, Reconciler y RGPD
+
+El Hito 4 amplía los hitos anteriores sin sustituirlos. La explicación completa,
+los workflows, los secrets de GitHub, las pruebas y el procedimiento de apagado
+están en **[docs/hito4/README.md](docs/hito4/README.md)**; el inventario de datos
+y el borrado están en **[docs/hito4/rgpd.md](docs/hito4/rgpd.md)**.
+
+- **CD:** `.github/workflows/cd.yml` se activa tras un CI correcto en `main`
+  solo si `CD_ENABLED=true`. Antes de desplegar ejecuta
+  `terraform plan -detailed-exitcode`; un `2` bloquea el despliegue para
+  revisión humana. No aprovisiona ni enciende AWS.
+- **Despliegue inmutable:** imágenes GHCR con tag `sha-<7>`, Compose de
+  producción en `deploy/compose.prod.yaml`, frontend Nginx con proxy de mismo
+  origen y acceso SSM sin SSH. Incluye verificación y rollback al tag anterior.
+- **Seguridad:** OIDC de GitHub con roles separados de auditoría (solo lectura)
+  y despliegue (solo SSM sobre la instancia), integrados en Terraform.
+- **Persistencia:** PostgreSQL y Redis montan datos en el EBS cifrado del Hito
+  3; el laboratorio se apaga con `lab-down.ps1 -KeepBackend` y se destruye
+  por completo al finalizar.
+- **RGPD:** al borrar una cuenta se purgan progreso y valoraciones y se
+  anonimiza la autoría de los niveles; si falla una purga configurada, la
+  cuenta no se elimina y puede reintentarse.
+- **Protección de `main`:** las ramas de trabajo se integran primero en
+  `feat/hito-4`; ningún PR hacia `main` ni la entrega al repositorio de la
+  asignatura se abre sin confirmación humana.
