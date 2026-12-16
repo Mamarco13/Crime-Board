@@ -31,6 +31,9 @@ class Settings:
     jwt_secret_key: str | None
     jwt_algorithm: str
     jwt_issuer: str
+    # Clave compartida con User Service para los endpoints internos de purga.
+    # Sin valor quedan abiertos solo en desarrollo, igual que en Progress.
+    internal_api_key: str | None
     cors_allow_origins: tuple[str, ...]
 
     @classmethod
@@ -44,5 +47,8 @@ class Settings:
             or None,
             jwt_algorithm=os.getenv("JWT_ALGORITHM", "HS256").upper(),
             jwt_issuer=os.getenv("JWT_ISSUER", "crime-board-user-service"),
+            internal_api_key=os.getenv("INTERNAL_API_KEY")
+            or os.getenv("APP_SECRET_KEY")
+            or None,
             cors_allow_origins=_as_origins(os.getenv("CORS_ALLOW_ORIGINS")),
         )

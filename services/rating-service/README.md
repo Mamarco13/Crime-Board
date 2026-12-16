@@ -19,6 +19,7 @@ Microservicio de valoraciones (1-5 estrellas) de los niveles de OpenCrime.
 | `GET` | `/api/ratings/levels/{level_id}` | No | Media redondeada a 1 decimal y total de votos (`0.0`, `0` si no hay). |
 | `GET` | `/api/ratings/levels/batch?level_ids=a&level_ids=b` | No | Resumen de varios niveles en una petición. |
 | `POST` | `/api/ratings/levels/batch` | No | Igual que el anterior, con cuerpo `{"level_ids": ["a", "b"]}`. |
+| `DELETE` | `/api/internal/ratings/users/{user_id}` | `X-Internal-Api-Key` | Purga idempotente de las valoraciones de una cuenta (RGPD). |
 
 ### Ejemplo de voto
 
@@ -45,6 +46,7 @@ Content-Type: application/json
 | `JWT_SECRET_KEY` / `APP_SECRET_KEY` | Sí para votar | Clave compartida con `user-service`. |
 | `JWT_ALGORITHM` | No | Por defecto `HS256`. |
 | `JWT_ISSUER` | No | Por defecto `crime-board-user-service`. |
+| `INTERNAL_API_KEY` / `APP_SECRET_KEY` | Sí en Compose | Clave compartida para el endpoint interno de purga. |
 | `CORS_ALLOW_ORIGINS` | No | Lista separada por comas; por defecto `*`. |
 | `LOG_LEVEL` | No | Por defecto `INFO`. |
 
