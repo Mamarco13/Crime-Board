@@ -197,34 +197,43 @@ Write-Host "==> Inicializando y aplicando backend remoto" -ForegroundColor Cyan
 Invoke-Terraform $BootstrapDir @("init", "-input=false")
 Invoke-Terraform $BootstrapDir @("apply", "-auto-approve", "-input=false")
 
+$StateBucket = $null
 if (-not $DryRun) {
     $backendConfig = (& terraform "-chdir=$BootstrapDir" output -raw backend_config)
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($backendConfig)) {
         throw "No se pudo obtener backend_config del bootstrap."
     }
     Set-Content -Path $BackendFile -Value $backendConfig -Encoding ascii
+    $m = [regex]::Match($backendConfig, 'bucket\s*=\s*"([^"]+)"')
+    if ($m.Success) { $StateBucket = $m.Groups[1].Value }
 }
 
-Write-Host "==> Aplicando laboratorio (VPC, EC2, EBS, Secrets Manager)" -ForegroundColor Cyan
+Write-Host "==> Aplicando laboratorio (VPC, EC2, EBS, Secrets Manager, OIDC)" -ForegroundColor Cyan
 Invoke-Terraform $LabDir @("init", "-reconfigure", "-backend-config=$BackendFile")
-Invoke-Terraform $LabDir @(
+$applyArgs = @(
     "apply", "-auto-approve", "-input=false",
     "-var=aws_region=$Region",
     "-var=allowed_ingress_cidr=$PublicIp/32",
     "-var=instance_type=$InstanceType",
     "-var=ghcr_image_tag=$ImageTag"
 )
+if ($StateBucket) { $applyArgs += "-var=terraform_state_bucket=$StateBucket" }
+Invoke-Terraform $LabDir $applyArgs
 
 if (-not $DryRun) {
     $instanceId = (& terraform "-chdir=$LabDir" output -raw instance_id)
     $instanceIp = (& terraform "-chdir=$LabDir" output -raw instance_public_ip)
+    $auditRole = (& terraform "-chdir=$LabDir" output -raw github_audit_role_arn)
+    $deployRole = (& terraform "-chdir=$LabDir" output -raw github_deploy_role_arn)
     Write-Host ""
     Write-Host "Sistema encendido." -ForegroundColor Green
     Write-Host "  Instancia : $instanceId"
     Write-Host "  IP publica: $instanceIp"
     Write-Host "  SSM       : aws ssm start-session --target $instanceId --region $Region"
-    Write-Host "  Apagar    : .\infra\scripts\lab-down.ps1"
+    Write-Host "  Audit ARN : $auditRole"
+    Write-Host "  Deploy ARN: $deployRole"
+    Write-Host "  Apagar    : .\infra\scripts\lab-down.ps1 -KeepBackend"
     Write-Host ""
     Write-Host "AVISO: EC2, EBS, IPv4 y Secrets Manager son facturables mientras existan." -ForegroundColor Yellow
-    Write-Host "Ejecuta lab-down.ps1 al terminar la demo." -ForegroundColor Yellow
+    Write-Host "Ejecuta lab-down.ps1 -KeepBackend al terminar la demo." -ForegroundColor Yellow
 }

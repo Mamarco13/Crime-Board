@@ -1,0 +1,437 @@
+# =============================================================================
+# OpenCrime — Despliegue Continuo (CD) — Hito 4
+# =============================================================================
+# Se activa solo tras un CI correcto de un push a main y con CD_ENABLED=true.
+# Nunca aprovisiona infraestructura: primero audita con Terraform y solo
+# después despliega por SSM en una instancia ya encendida. Si el plan devuelve
+# exit 2, el despliegue se bloquea para revisión humana.
+# =============================================================================
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-main
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Comprobar condiciones y CD_ENABLED
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${ steps.check.outputs.run }
+    steps:
+      - id: check
+        env:
+          WF_CONCLUSION: ${ github.event.workflow_run.conclusion }
+          WF_EVENT: ${ github.event.workflow_run.event }
+          WF_BRANCH: ${ github.event.workflow_run.head_branch }
+          WF_REPO: ${ github.event.workflow_run.head_repository.full_name }
+          CD_ENABLED: ${ vars.CD_ENABLED }
+        run: |
+          if [[ "$WF_CONCLUSION" == "success" && "$WF_EVENT" == "push" && "$WF_BRANCH" == "main" && "$WF_REPO" == "Mamarco13/Crime-Board" && "$CD_ENABLED" == "true" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "CD autorizado para el commit de CI en main."
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "CD omitido: conclusión/evento/rama/repositorio no válidos o CD_ENABLED distinto de true."
+          fi
+
+  audit:
+    name: Auditoría Terraform del Reconciler
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${ vars.AWS_REGION || 'eu-west-1' }
+      TF_IN_AUTOMATION: "true"
+    outputs:
+      instance_id: ${ steps.plan.outputs.instance_id }
+    steps:
+      - name: Checkout del commit que superó CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${ github.event.workflow_run.head_sha }
+
+      - name: Autenticación OIDC (rol de auditoría)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${ secrets.AWS_AUDIT_ROLE_ARN }
+          role-session-name: github-audit-${ github.run_id }
+          aws-region: ${ env.AWS_REGION }
+
+      - name: Configurar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.0"
+
+      - name: Ejecutar terraform plan -detailed-exitcode
+        id: plan
+        env:
+          TF_STATE_BUCKET: ${ secrets.TF_STATE_BUCKET }
+          TF_STATE_KEY: ${ secrets.TF_STATE_KEY }
+          TF_VAR_allowed_ingress_cidr: ${ secrets.TF_VAR_ALLOWED_INGRESS_CIDR }
+          TF_VAR_terraform_state_bucket: ${ secrets.TF_STATE_BUCKET }
+          TF_VAR_aws_region: ${ env.AWS_REGION }
+        run: |
+          set -euo pipefail
+          if [[ -z "$TF_STATE_BUCKET" || -z "$TF_STATE_KEY" || -z "$TF_VAR_allowed_ingress_cidr" ]]; then
+            echo "Faltan secrets TF_STATE_BUCKET, TF_STATE_KEY o TF_VAR_ALLOWED_INGRESS_CIDR" >&2
+            exit 1
+          fi
+          cd infra/environments/lab
+          cat > backend.hcl <<EOF
+          bucket       = "$TF_STATE_BUCKET"
+          key          = "$TF_STATE_KEY"
+          region       = "$AWS_REGION"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+          terraform init -backend-config=backend.hcl -input=false -no-color
+          set +e
+          terraform plan -detailed-exitcode -input=false -no-color -lock-timeout=60s
+          code=$?
+          set -e
+          case "$code" in
+            0)
+              echo "Auditoría limpia: sin cambios de infraestructura."
+              ;;
+            2)
+              echo "Terraform propone cambios (exit 2). Se bloquea el despliegue hasta revisión humana." >&2
+              exit 1
+              ;;
+            *)
+              echo "terraform plan falló con código $code" >&2
+              exit 1
+              ;;
+          esac
+          instance_id="$(terraform output -raw instance_id)"
+          if [[ -z "$instance_id" || "$instance_id" == "null" ]]; then
+            echo "No se obtuvo instance_id del estado de Terraform" >&2
+            exit 1
+          fi
+          echo "instance_id=$instance_id" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Despliegue inmutable por SSM
+    needs: [guard, audit]
+    if: needs.guard.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${ vars.AWS_REGION || 'eu-west-1' }
+    outputs:
+      image_tag: ${ steps.send.outputs.image_tag }
+    steps:
+      - name: Autenticación OIDC (rol de despliegue)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${ secrets.AWS_DEPLOY_ROLE_ARN }
+          role-session-name: github-deploy-${ github.run_id }
+          aws-region: ${ env.AWS_REGION }
+
+      - name: Ejecutar despliegue por SSM
+        id: send
+        shell: bash
+        env:
+          INSTANCE_ID: ${ needs.audit.outputs.instance_id }
+          HEAD_SHA: ${ github.event.workflow_run.head_sha }
+        run: |
+          set -euo pipefail
+          IMAGE_TAG="sha-${HEAD_SHA:0:7}"
+          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+          {
+            echo '#!/bin/bash'
+            echo 'set -euo pipefail'
+            echo "TARGET_TAG='$IMAGE_TAG'"
+            echo "TARGET_SHA='$HEAD_SHA'"
+            cat <<'EOS'
+          APP_DIR=/srv/opencrime
+          REPO_DIR="$APP_DIR/repo"
+          ENV_FILE="$APP_DIR/.env"
+          STATE_DIR="$APP_DIR/deploy-state"
+          COMPOSE_FILE="$REPO_DIR/deploy/compose.prod.yaml"
+          mkdir -p "$STATE_DIR"
+          chmod 0755 "$STATE_DIR"
+
+          as_ec2() { runuser -u ec2-user -- "$@"; }
+          if ! as_ec2 git -C "$REPO_DIR" cat-file -e "${TARGET_SHA}^{commit}" 2>/dev/null; then
+            as_ec2 git -C "$REPO_DIR" fetch --depth 1 origin "$TARGET_SHA" \
+              || as_ec2 git -C "$REPO_DIR" fetch --unshallow origin main \
+              || as_ec2 git -C "$REPO_DIR" fetch origin main
+          fi
+          as_ec2 git -C "$REPO_DIR" checkout --detach --force "$TARGET_SHA"
+
+          if [[ ! -f "$COMPOSE_FILE" || ! -f "$ENV_FILE" ]]; then
+            echo "Falta $COMPOSE_FILE o $ENV_FILE" >&2
+            exit 1
+          fi
+
+          OLD_TAG=""
+          if [[ -f "$STATE_DIR/current-image-tag" ]]; then
+            OLD_TAG="$(cat "$STATE_DIR/current-image-tag")"
+          fi
+
+          COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+          export IMAGE_TAG="$TARGET_TAG"
+
+          wait_healthy() {
+            local deadline=$((SECONDS + 240))
+            while (( SECONDS < deadline )); do
+              local all_ok=1
+              local count=0
+              while read -r cid; do
+                [[ -z "$cid" ]] && continue
+                count=$((count + 1))
+                local status
+                status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || echo missing)"
+                if [[ "$status" != "healthy" && "$status" != "running" ]]; then
+                  all_ok=0
+                fi
+              done < <("${COMPOSE[@]}" ps -q)
+              if [[ "$all_ok" -eq 1 && "$count" -ge 8 ]]; then
+                return 0
+              fi
+              sleep 5
+            done
+            return 1
+          }
+
+          echo "Desplegando $TARGET_TAG ($TARGET_SHA)"
+          "${COMPOSE[@]}" pull
+          "${COMPOSE[@]}" up -d --no-build --remove-orphans
+
+          if ! wait_healthy; then
+            echo "Healthchecks fallidos tras desplegar $TARGET_TAG" >&2
+            "${COMPOSE[@]}" ps >&2 || true
+            "${COMPOSE[@]}" logs --tail=80 >&2 || true
+            if [[ -n "$OLD_TAG" && "$OLD_TAG" != "$TARGET_TAG" ]]; then
+              echo "Reintentando con el tag anterior: $OLD_TAG" >&2
+              export IMAGE_TAG="$OLD_TAG"
+              "${COMPOSE[@]}" pull || true
+              "${COMPOSE[@]}" up -d --no-build --remove-orphans || true
+              wait_healthy || true
+            fi
+            exit 1
+          fi
+
+          if [[ -n "$OLD_TAG" && "$OLD_TAG" != "$TARGET_TAG" ]]; then
+            echo "$OLD_TAG" > "$STATE_DIR/previous-image-tag"
+          fi
+          echo "$TARGET_TAG" > "$STATE_DIR/current-image-tag"
+          echo "$TARGET_SHA" > "$STATE_DIR/current-commit"
+          "${COMPOSE[@]}" ps
+          echo "Despliegue correcto: $TARGET_TAG"
+          EOS
+          } > /tmp/deploy.sh
+          PARAMS="$(jq -n --rawfile script /tmp/deploy.sh '{commands: [$script]}')"
+          CMD_ID="$(aws ssm send-command             --region "$AWS_REGION"             --instance-ids "$INSTANCE_ID"             --document-name "AWS-RunShellScript"             --comment "OpenCrime deploy $IMAGE_TAG"             --parameters "$PARAMS"             --query 'Command.CommandId'             --output text)"
+          echo "SSM command: $CMD_ID"
+          for _ in $(seq 1 75); do
+            STATUS="$(aws ssm get-command-invocation               --region "$AWS_REGION"               --command-id "$CMD_ID"               --instance-id "$INSTANCE_ID"               --query Status --output text 2>/dev/null || echo Pending)"
+            case "$STATUS" in
+              Success)
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text
+                exit 0
+                ;;
+              Failed|Cancelled|TimedOut|Cancelling)
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text || true
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text >&2 || true
+                exit 1
+                ;;
+              *)
+                sleep 8
+                ;;
+            esac
+          done
+          echo "Tiempo agotado esperando el comando SSM $CMD_ID" >&2
+          exit 1
+
+  verify:
+    name: Verificar imágenes y salud
+    needs: [guard, audit, deploy]
+    if: needs.guard.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${ vars.AWS_REGION || 'eu-west-1' }
+    steps:
+      - name: Autenticación OIDC (rol de despliegue)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${ secrets.AWS_DEPLOY_ROLE_ARN }
+          role-session-name: github-verify-${ github.run_id }
+          aws-region: ${ env.AWS_REGION }
+
+      - name: Comprobar tag activo y healthchecks por SSM
+        shell: bash
+        env:
+          INSTANCE_ID: ${ needs.audit.outputs.instance_id }
+          IMAGE_TAG: ${ needs.deploy.outputs.image_tag }
+        run: |
+          set -euo pipefail
+          {
+            echo '#!/bin/bash'
+            echo 'set -euo pipefail'
+            echo "TARGET_TAG='$IMAGE_TAG'"
+            cat <<'EOS'
+          APP_DIR=/srv/opencrime
+          ENV_FILE="$APP_DIR/.env"
+          STATE_DIR="$APP_DIR/deploy-state"
+          COMPOSE_FILE="$APP_DIR/repo/deploy/compose.prod.yaml"
+          COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+          export IMAGE_TAG="$TARGET_TAG"
+
+          CURRENT="$(cat "$STATE_DIR/current-image-tag" 2>/dev/null || echo '')"
+          if [[ "$CURRENT" != "$TARGET_TAG" ]]; then
+            echo "Tag activo '$CURRENT' distinto del esperado '$TARGET_TAG'" >&2
+            exit 1
+          fi
+          for svc in level-management-service playground-engine-service user-service rating-service progress-service postgres redis frontend; do
+            cid="$("${COMPOSE[@]}" ps -q "$svc")"
+            if [[ -z "$cid" ]]; then
+              echo "Contenedor ausente: $svc" >&2
+              exit 1
+            fi
+            image="$(docker inspect --format '{{.Config.Image}}' "$cid")"
+            if [[ "$image" != *":$TARGET_TAG" ]]; then
+              echo "Imagen inesperada en $svc: $image" >&2
+              exit 1
+            fi
+            health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid")"
+            if [[ "$health" != "healthy" && "$health" != "running" ]]; then
+              echo "$svc no está sano: $health" >&2
+              exit 1
+            fi
+          done
+          for path in healthz svc/level/health svc/engine/health svc/user/health svc/rating/health svc/progress/health; do
+            if ! "${COMPOSE[@]}" exec -T frontend wget -q -O /dev/null "http://127.0.0.1:8080/$path"; then
+              echo "Healthcheck fallido a través del proxy: /$path" >&2
+              exit 1
+            fi
+          done
+          echo "Verificación correcta para $TARGET_TAG"
+          EOS
+          } > /tmp/verify.sh
+          PARAMS="$(jq -n --rawfile script /tmp/verify.sh '{commands: [$script]}')"
+          CMD_ID="$(aws ssm send-command             --region "$AWS_REGION"             --instance-ids "$INSTANCE_ID"             --document-name "AWS-RunShellScript"             --comment "OpenCrime verify $IMAGE_TAG"             --parameters "$PARAMS"             --query 'Command.CommandId'             --output text)"
+          for _ in $(seq 1 45); do
+            STATUS="$(aws ssm get-command-invocation               --region "$AWS_REGION"               --command-id "$CMD_ID"               --instance-id "$INSTANCE_ID"               --query Status --output text 2>/dev/null || echo Pending)"
+            case "$STATUS" in
+              Success)
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text
+                exit 0
+                ;;
+              Failed|Cancelled|TimedOut|Cancelling)
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text || true
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text >&2 || true
+                exit 1
+                ;;
+              *)
+                sleep 8
+                ;;
+            esac
+          done
+          echo "Tiempo agotado esperando la verificación" >&2
+          exit 1
+
+  rollback:
+    name: Rollback al tag anterior
+    needs: [guard, audit, deploy, verify]
+    if: always() && needs.guard.outputs.run == 'true' && needs.deploy.result == 'success' && needs.verify.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${ vars.AWS_REGION || 'eu-west-1' }
+    steps:
+      - name: Autenticación OIDC (rol de despliegue)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${ secrets.AWS_DEPLOY_ROLE_ARN }
+          role-session-name: github-rollback-${ github.run_id }
+          aws-region: ${ env.AWS_REGION }
+
+      - name: Restaurar tag anterior por SSM
+        shell: bash
+        env:
+          INSTANCE_ID: ${ needs.audit.outputs.instance_id }
+        run: |
+          set -euo pipefail
+          {
+            echo '#!/bin/bash'
+            echo 'set -euo pipefail'
+            cat <<'EOS'
+          APP_DIR=/srv/opencrime
+          ENV_FILE="$APP_DIR/.env"
+          STATE_DIR="$APP_DIR/deploy-state"
+          COMPOSE_FILE="$APP_DIR/repo/deploy/compose.prod.yaml"
+          PREVIOUS_TAG="$(cat "$STATE_DIR/previous-image-tag" 2>/dev/null || echo '')"
+          if [[ -z "$PREVIOUS_TAG" ]]; then
+            echo "No hay previous-image-tag para revertir" >&2
+            exit 1
+          fi
+          COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+          export IMAGE_TAG="$PREVIOUS_TAG"
+          "${COMPOSE[@]}" pull || true
+          "${COMPOSE[@]}" up -d --no-build --remove-orphans
+          deadline=$((SECONDS + 240))
+          while (( SECONDS < deadline )); do
+            all_ok=1
+            count=0
+            while read -r cid; do
+              [[ -z "$cid" ]] && continue
+              count=$((count + 1))
+              status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || echo missing)"
+              if [[ "$status" != "healthy" && "$status" != "running" ]]; then all_ok=0; fi
+            done < <("${COMPOSE[@]}" ps -q)
+            if [[ "$all_ok" -eq 1 && "$count" -ge 8 ]]; then
+              echo "$PREVIOUS_TAG" > "$STATE_DIR/current-image-tag"
+              echo "Rollback correcto a $PREVIOUS_TAG"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Rollback no alcanzó estado saludable" >&2
+          exit 1
+          EOS
+          } > /tmp/rollback.sh
+          PARAMS="$(jq -n --rawfile script /tmp/rollback.sh '{commands: [$script]}')"
+          CMD_ID="$(aws ssm send-command             --region "$AWS_REGION"             --instance-ids "$INSTANCE_ID"             --document-name "AWS-RunShellScript"             --comment "OpenCrime rollback"             --parameters "$PARAMS"             --query 'Command.CommandId'             --output text)"
+          for _ in $(seq 1 60); do
+            STATUS="$(aws ssm get-command-invocation               --region "$AWS_REGION"               --command-id "$CMD_ID"               --instance-id "$INSTANCE_ID"               --query Status --output text 2>/dev/null || echo Pending)"
+            case "$STATUS" in
+              Success)
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text
+                exit 0
+                ;;
+              Failed|Cancelled|TimedOut|Cancelling)
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text >&2 || true
+                exit 1
+                ;;
+              *)
+                sleep 8
+                ;;
+            esac
+          done
+          echo "Tiempo agotado esperando el rollback" >&2
+          exit 1
