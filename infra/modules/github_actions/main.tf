@@ -160,6 +160,7 @@ data "aws_iam_policy_document" "audit" {
 
     actions = [
       "secretsmanager:DescribeSecret",
+      "secretsmanager:GetSecretValue",
       "secretsmanager:GetResourcePolicy",
       "secretsmanager:ListSecretVersionIds",
     ]
