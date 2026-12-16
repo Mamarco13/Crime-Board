@@ -1,0 +1,283 @@
+# =============================================================================
+# OpenCrime — Orquestación de producción (Hito 4)
+# =============================================================================
+# Se ejecuta en la EC2 con imágenes inmutables de GHCR:
+#   IMAGE_TAG=sha-xxxxxxx docker compose -f deploy/compose.prod.yaml pull
+#   IMAGE_TAG=sha-xxxxxxx docker compose -f deploy/compose.prod.yaml up -d --no-build
+#
+# El frontend (Nginx) es el único servicio publicado y lo hace en loopback:
+#     ${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_HOST_PORT:-8080}
+# El acceso externo se realiza mediante túnel SSM. No hay build local.
+# =============================================================================
+
+name: ${COMPOSE_PROJECT_NAME:-open-crime}-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-hardening: &app-hardening
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 30s
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging: *default-logging
+
+x-app-healthcheck: &app-healthcheck
+  test:
+    - CMD
+    - python
+    - -c
+    - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+  interval: 30s
+  timeout: 5s
+  start_period: 30s
+  retries: 3
+
+services:
+  level-management-service:
+    <<: *app-hardening
+    image: ghcr.io/mamarco13/crime-board/level-management-service:${IMAGE_TAG:?IMAGE_TAG no definido}
+    environment:
+      SERVICE_NAME: level-management-service
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APP_PORT: "8000"
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB no definido}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER no definido}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD no definido}
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?}"
+      PLAYGROUND_ENGINE_SERVICE_URL: ${PLAYGROUND_ENGINE_SERVICE_URL:-http://playground-engine-service:8000}
+      USER_SERVICE_URL: ${USER_SERVICE_URL:-http://user-service:8000}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY no definido}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-crime-board-user-service}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?}
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-*}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        restart: true
+    networks:
+      - backend-net
+      - db-net
+    healthcheck: *app-healthcheck
+
+  playground-engine-service:
+    <<: *app-hardening
+    image: ghcr.io/mamarco13/crime-board/playground-engine-service:${IMAGE_TAG:?IMAGE_TAG no definido}
+    environment:
+      SERVICE_NAME: playground-engine-service
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APP_PORT: "8000"
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_DB: ${REDIS_DB:-0}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD no definido}
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?}@${REDIS_HOST:-redis}:${REDIS_PORT:-6379}/${REDIS_DB:-0}"
+      LEVEL_MANAGEMENT_SERVICE_URL: ${LEVEL_MANAGEMENT_SERVICE_URL:-http://level-management-service:8000}
+      PROGRESS_SERVICE_URL: ${PROGRESS_SERVICE_URL:-http://progress-service:8000}
+      PROGRESS_ENABLED: ${PROGRESS_ENABLED:-true}
+      PROGRESS_TIMEOUT_SECONDS: ${PROGRESS_TIMEOUT_SECONDS:-0.8}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY no definido}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-crime-board-user-service}
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-*}"
+    depends_on:
+      redis:
+        condition: service_healthy
+        restart: true
+    networks:
+      - backend-net
+      - cache-net
+    healthcheck: *app-healthcheck
+
+  user-service:
+    <<: *app-hardening
+    image: ghcr.io/mamarco13/crime-board/user-service:${IMAGE_TAG:?IMAGE_TAG no definido}
+    environment:
+      SERVICE_NAME: user-service
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APP_PORT: "8000"
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB no definido}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER no definido}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD no definido}
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?}"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-crime-board-user-service}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-720}
+      PROGRESS_SERVICE_URL: ${PROGRESS_SERVICE_URL:-http://progress-service:8000}
+      RATING_SERVICE_URL: ${RATING_SERVICE_URL:-http://rating-service:8000}
+      LEVEL_MANAGEMENT_SERVICE_URL: ${LEVEL_MANAGEMENT_SERVICE_URL:-http://level-management-service:8000}
+      PROGRESS_TIMEOUT_SECONDS: ${PROGRESS_TIMEOUT_SECONDS:-0.8}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?}
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-*}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        restart: true
+    networks:
+      - backend-net
+      - db-net
+    healthcheck: *app-healthcheck
+
+  rating-service:
+    <<: *app-hardening
+    image: ghcr.io/mamarco13/crime-board/rating-service:${IMAGE_TAG:?IMAGE_TAG no definido}
+    environment:
+      SERVICE_NAME: rating-service
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APP_PORT: "8000"
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB no definido}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER no definido}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD no definido}
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?}"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-crime-board-user-service}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?}
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-*}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        restart: true
+    networks:
+      - backend-net
+      - db-net
+    healthcheck: *app-healthcheck
+
+  progress-service:
+    <<: *app-hardening
+    image: ghcr.io/mamarco13/crime-board/progress-service:${IMAGE_TAG:?IMAGE_TAG no definido}
+    environment:
+      SERVICE_NAME: progress-service
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APP_PORT: "8000"
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB no definido}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER no definido}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD no definido}
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?}"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-crime-board-user-service}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?}
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-*}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        restart: true
+    networks:
+      - backend-net
+      - db-net
+    healthcheck: *app-healthcheck
+
+  postgres:
+    image: ghcr.io/mamarco13/crime-board/postgres:${IMAGE_TAG:?IMAGE_TAG no definido}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB no definido}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER no definido}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD no definido}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - /srv/opencrime-data/postgres:/var/lib/postgresql/data
+    networks:
+      - db-net
+    healthcheck:
+      test: [ "CMD-SHELL", 'pg_isready -h 127.0.0.1 -p 5432 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    shm_size: 256mb
+    logging: *default-logging
+
+  redis:
+    image: ghcr.io/mamarco13/crime-board/redis:${IMAGE_TAG:?IMAGE_TAG no definido}
+    restart: unless-stopped
+    stop_grace_period: 15s
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD no definido}
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD no definido}
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-256mb}
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - /srv/opencrime-data/redis:/data
+    networks:
+      - cache-net
+    healthcheck:
+      test: [ "CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli -h 127.0.0.1 -p 6379 ping | grep -q PONG' ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
+
+  frontend:
+    <<: *app-hardening
+    image: ghcr.io/mamarco13/crime-board/frontend:${IMAGE_TAG:?IMAGE_TAG no definido}
+    environment:
+      NGINX_ENVSUBST_FILTER: "^$"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_HOST_PORT:-8080}:8080"
+    depends_on:
+      level-management-service:
+        condition: service_healthy
+      playground-engine-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      rating-service:
+        condition: service_healthy
+      progress-service:
+        condition: service_healthy
+    networks:
+      - backend-net
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz >/dev/null || exit 1" ]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+networks:
+  backend-net:
+    driver: bridge
+  db-net:
+    driver: bridge
+    internal: true
+  cache-net:
+    driver: bridge
+    internal: true
