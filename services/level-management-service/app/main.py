@@ -439,3 +439,26 @@ async def get_level_internal(
     """Uso exclusivo entre microservicios; requiere ``X-Internal-Api-Key``."""
     level = await _load_level_or_404(repository, level_id)
     return _to_admin(level)
+
+
+@app.delete(
+    "/api/internal/levels/creators",
+    tags=["internal"],
+    summary="Anonimiza la autoría de los niveles de una cuenta",
+    include_in_schema=False,
+)
+async def anonymize_level_creator(
+    repository: RepositoryDep,
+    _: Annotated[None, Depends(require_internal_api_key)],
+    username: Annotated[str, Query(min_length=1, max_length=64)],
+) -> dict[str, int]:
+    """Conserva el contenido comunitario y desvincula al creador (RGPD)."""
+    cleaned = username.strip()
+    if not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="username no válido",
+        )
+    updated = await repository.anonymize_creator(cleaned)
+    logger.info("Autoría anonimizada en %d niveles", updated)
+    return {"updated": updated}

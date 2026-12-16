@@ -186,6 +186,34 @@ async def require_user(
 CurrentUserDep = Annotated[AuthenticatedUser, Depends(require_user)]
 
 
+async def require_internal_key(
+    settings: SettingsDep,
+    x_internal_api_key: Annotated[
+        str | None,
+        Header(
+            alias="X-Internal-Api-Key",
+            description="Clave compartida entre servicios",
+        ),
+    ] = None,
+) -> None:
+    """Protege el endpoint interno de purga al eliminar una cuenta."""
+    expected = settings.internal_api_key
+    if expected is None:
+        return
+    if x_internal_api_key is None or not secrets.compare_digest(
+        x_internal_api_key.encode("utf-8"),
+        expected.encode("utf-8"),
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Clave interna no válida",
+            headers={"WWW-Authenticate": "ApiKey"},
+        )
+
+
+InternalKeyDep = Annotated[None, Depends(require_internal_key)]
+
+
 # ---------------------------------------------------------------------------
 # Conversores
 # ---------------------------------------------------------------------------
@@ -239,6 +267,29 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "rating-service"}
 
 
+@app.delete(
+    "/api/internal/ratings/users/{user_id}",
+    tags=["internal"],
+    summary="Purga las valoraciones de una cuenta",
+    include_in_schema=False,
+)
+async def purge_user_ratings(
+    user_id: str,
+    repository: RepositoryDep,
+    _: InternalKeyDep,
+) -> dict[str, int]:
+    """Operación idempotente para el borrado de cuenta (RGPD)."""
+    cleaned = user_id.strip()
+    if not cleaned or len(cleaned) > 128:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="user_id no válido",
+        )
+    deleted = await repository.purge_user(cleaned)
+    logger.info("Valoraciones purgadas para un usuario: %d", deleted)
+    return {"deleted": deleted}
+
+
 # ---------------------------------------------------------------------------
 # Valoraciones
 # ---------------------------------------------------------------------------
@@ -273,9 +324,8 @@ async def create_rating(
         stars=payload.stars,
     )
     logger.info(
-        "Valoración registrada: nivel=%s usuario=%s estrellas=%d",
+        "Valoración registrada: nivel=%s estrellas=%d",
         payload.level_id,
-        current_user.username,
         payload.stars,
     )
     aggregate = await repository.summary(payload.level_id)

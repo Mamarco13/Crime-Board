@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
@@ -48,6 +48,8 @@ class LevelRepository(Protocol):
         offset: int,
         creator_username: str | None = None,
     ) -> tuple[list[LevelModel], int]: ...
+
+    async def anonymize_creator(self, creator_username: str) -> int: ...
 
 
 def generate_level_id() -> str:
@@ -142,6 +144,15 @@ class InMemoryLevelRepository:
             ]
         return ordered[offset : offset + limit], len(ordered)
 
+    async def anonymize_creator(self, creator_username: str) -> int:
+        expected = creator_username.strip().lower()
+        updated = 0
+        for level in self._levels.values():
+            if level.creator_username.lower() == expected:
+                level.creator_username = "Anónimo"
+                updated += 1
+        return updated
+
 
 class SqlLevelRepository:
     """Catálogo persistido en PostgreSQL."""
@@ -214,3 +225,15 @@ class SqlLevelRepository:
             total = await session.scalar(count_statement) or 0
 
         return levels, total
+
+    async def anonymize_creator(self, creator_username: str) -> int:
+        expected = creator_username.strip().lower()
+        statement = (
+            update(LevelModel)
+            .where(func.lower(LevelModel.creator_username) == expected)
+            .values(creator_username="Anónimo")
+        )
+        async with self._session_factory() as session:
+            result = await session.execute(statement)
+            await session.commit()
+            return int(result.rowcount or 0)
