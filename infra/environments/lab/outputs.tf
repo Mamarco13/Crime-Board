@@ -67,3 +67,13 @@ output "ssh_status" {
   description = "Mensaje explícito: SSH no está expuesto."
   value       = "SSH deshabilitado por diseño; usa SSM Session Manager."
 }
+
+output "github_audit_role_arn" {
+  description = "Rol IAM de auditoría para GitHub Actions (vacío si OIDC no está activado)."
+  value       = try(module.github_actions[0].audit_role_arn, "")
+}
+
+output "github_deploy_role_arn" {
+  description = "Rol IAM de despliegue SSM para GitHub Actions (vacío si OIDC no está activado)."
+  value       = try(module.github_actions[0].deploy_role_arn, "")
+}
