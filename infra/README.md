@@ -1,8 +1,10 @@
-# Infraestructura Terraform — Hito 3
+# Infraestructura Terraform — Hitos 3 y 4
 
 Código de aprovisionamiento del laboratorio de OpenCrime en AWS. La explicación
-completa, el experimento del patrón Reconciler y las evidencias están en
-[`../docs/hito3/README.md`](../docs/hito3/README.md).
+del Hito 3, el experimento del patrón Reconciler y sus evidencias están en
+[`../docs/hito3/README.md`](../docs/hito3/README.md). El despliegue continuo,
+los roles OIDC, el ciclo de vida apagado por defecto y el RGPD están en
+[`../docs/hito4/README.md`](../docs/hito4/README.md).
 
 ## Estructura
 
@@ -11,10 +13,11 @@ infra/
 ├── bootstrap/          # Bucket S3 del estado remoto y bloqueo nativo
 ├── environments/lab/   # Root module del laboratorio (VPC, EC2, EBS, secretos)
 ├── modules/
-│   ├── network/        # VPC, subredes, rutas y security group
-│   ├── storage/        # Volumen EBS cifrado
-│   ├── secrets/        # Secrets Manager + contraseñas generadas
-│   └── compute/        # IAM, EC2 y user-data con Docker/Compose
+│   ├── network/          # VPC, subredes, rutas y security group
+│   ├── storage/          # Volumen EBS cifrado
+│   ├── secrets/          # Secrets Manager + contraseñas generadas
+│   ├── compute/          # IAM, EC2 y user-data con Docker/Compose
+│   └── github_actions/   # OIDC y roles audit/deploy de mínimo privilegio
 └── scripts/            # Ciclo de vida y alertas de gasto
     ├── lab-up.ps1
     ├── lab-down.ps1
@@ -73,9 +76,13 @@ Si PowerShell bloquea la ejecución de scripts:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\lab-up.ps1 -AlertEmail tu@email.com
 ```
 
-Los scripts levantan la **infraestructura** (VPC, EC2, EBS y secretos). El stack
-de la aplicación se arranca dentro de la instancia con el `compose.yaml` del
-Hito 2, por ejemplo por SSM:
+Los scripts levantan la **infraestructura** (VPC, EC2, EBS, secretos y, en el
+Hito 4, roles OIDC de GitHub Actions). `lab-up.ps1` pasa automáticamente el
+bucket de estado al módulo `github_actions` e imprime los ARN `Audit ARN` y
+`Deploy ARN`; si aplicas Terraform a mano, define `terraform_state_bucket` en
+`terraform.tfvars`. El stack de aplicación se despliega después con
+`deploy/compose.prod.yaml` (CD por SSM), o se arranca en local con el
+`compose.yaml` del Hito 2:
 
 ```bash
 aws ssm start-session --target <instance-id>
@@ -93,6 +100,12 @@ docker compose --env-file /srv/opencrime/.env up -d --build
 - No hay SSH ni key pair: el acceso es `aws ssm start-session --target <id>`.
 - El security group solo abre 8000-8004 al CIDR del operador (`/32`). No uses
   `0.0.0.0/0` (el módulo lo rechaza).
+- GitHub Actions usa OIDC, sin claves AWS de larga duración. El rol de auditoría
+  solo lee estado/recursos y el de despliegue solo ejecuta SSM sobre la
+  instancia; no tiene permisos de `terraform apply`.
+- Los values de los secrets de GitHub (`AWS_AUDIT_ROLE_ARN`,
+  `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, `TF_STATE_KEY`,
+  `TF_VAR_ALLOWED_INGRESS_CIDR`) no se guardan en el repositorio.
 
 ## Apagado obligatorio
 
@@ -115,7 +128,10 @@ terraform destroy -auto-approve -var=force_destroy_state_bucket=true
 ```
 
 EC2, EBS, IPv4 pública y Secrets Manager son facturables mientras existan. Crea,
-demuestra y destruye en la misma sesión.
+demuestra y destruye en la misma sesión. `lab-down.ps1 -KeepBackend` destruye
+el laboratorio (incluidos EBS, secretos y roles OIDC) pero conserva solo el
+bucket S3 del estado; no deja la EC2 encendida. El apagado sin opciones
+destruye también el backend.
 
 ## Verificación
 
