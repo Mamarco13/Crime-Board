@@ -53,6 +53,7 @@ module "compute" {
 
   name_prefix       = local.name_prefix
   aws_region        = var.aws_region
+  ami_id            = var.ami_id
   instance_type     = var.instance_type
   subnet_id         = module.network.public_subnet_ids[0]
   security_group_id = module.network.app_security_group_id

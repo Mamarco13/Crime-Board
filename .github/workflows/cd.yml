@@ -75,6 +75,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.10.0"
+          terraform_wrapper: false
 
       - name: Ejecutar terraform plan -detailed-exitcode
         id: plan
