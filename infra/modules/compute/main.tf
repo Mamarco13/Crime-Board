@@ -11,6 +11,7 @@
 # =============================================================================
 
 data "aws_ami" "al2023" {
+  count       = var.ami_id == "" ? 1 : 0
   most_recent = true
   owners      = ["amazon"]
 
@@ -85,7 +86,7 @@ resource "aws_iam_instance_profile" "host" {
 }
 
 resource "aws_instance" "host" {
-  ami                         = data.aws_ami.al2023.id
+  ami                         = var.ami_id != "" ? var.ami_id : data.aws_ami.al2023[0].id
   instance_type               = var.instance_type
   subnet_id                   = var.subnet_id
   vpc_security_group_ids      = [var.security_group_id]

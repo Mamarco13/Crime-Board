@@ -8,6 +8,12 @@ variable "aws_region" {
   type        = string
 }
 
+variable "ami_id" {
+  description = "AMI fijada para que terraform plan sea reproducible. Vacío usa la AMI AL2023 más reciente."
+  type        = string
+  default     = ""
+}
+
 variable "instance_type" {
   description = "Tipo de instancia EC2. t3.micro es elegible para la capa gratuita en muchas cuentas."
   type        = string

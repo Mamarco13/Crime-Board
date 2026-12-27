@@ -65,6 +65,12 @@ variable "private_subnet_cidrs" {
   default     = ["10.42.20.0/24", "10.42.21.0/24"]
 }
 
+variable "ami_id" {
+  description = "AMI fijada del laboratorio para que terraform plan sea reproducible entre ejecuciones."
+  type        = string
+  default     = "ami-01552ab9e4036d558"
+}
+
 variable "instance_type" {
   description = "Tipo de instancia EC2 del host de contenedores."
   type        = string
