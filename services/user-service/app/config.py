@@ -58,9 +58,11 @@ class Settings:
     jwt_algorithm: str
     jwt_issuer: str
     access_token_expire_minutes: int
-    # Purga best-effort del progreso al borrar una cuenta. Sin URL el servicio
-    # elimina la cuenta y omite la llamada interna.
+    # URLs de los servicios que guardan datos asociados a la cuenta. Sin URL
+    # el servicio omite esa purga (solo desarrollo local).
     progress_service_url: str | None
+    rating_service_url: str | None
+    level_management_service_url: str | None
     internal_api_key: str | None
     progress_timeout_seconds: float
     cors_allow_origins: tuple[str, ...]
@@ -85,6 +87,13 @@ class Settings:
             ),
             progress_service_url=(
                 (os.getenv("PROGRESS_SERVICE_URL") or "").rstrip("/") or None
+            ),
+            rating_service_url=(
+                (os.getenv("RATING_SERVICE_URL") or "").rstrip("/") or None
+            ),
+            level_management_service_url=(
+                (os.getenv("LEVEL_MANAGEMENT_SERVICE_URL") or "").rstrip("/")
+                or None
             ),
             internal_api_key=os.getenv("INTERNAL_API_KEY")
             or os.getenv("APP_SECRET_KEY")

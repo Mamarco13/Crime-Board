@@ -180,8 +180,10 @@ services:
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ISSUER: ${JWT_ISSUER:-crime-board-user-service}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-720}
-      # Purga best-effort del progreso al eliminar la cuenta (GDPR).
+      # Purga coordinada de los datos asociados al eliminar la cuenta (RGPD).
       PROGRESS_SERVICE_URL: ${PROGRESS_SERVICE_URL:-http://progress-service:8000}
+      RATING_SERVICE_URL: ${RATING_SERVICE_URL:-http://rating-service:8000}
+      LEVEL_MANAGEMENT_SERVICE_URL: ${LEVEL_MANAGEMENT_SERVICE_URL:-http://level-management-service:8000}
       PROGRESS_TIMEOUT_SECONDS: ${PROGRESS_TIMEOUT_SECONDS:-0.8}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-${APP_SECRET_KEY:?APP_SECRET_KEY no definido en .env}}
       # Orígenes permitidos para la SPA (CORS). Por defecto cualquiera en local.

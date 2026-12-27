@@ -86,6 +86,12 @@ if ($backendAvailable) {
 if (-not $KeepBackend) {
     Write-Host "==> Destruyendo backend S3 (force_destroy)" -ForegroundColor Cyan
     Invoke-Terraform $BootstrapDir @("init", "-input=false")
+    if ($backendAvailable) {
+        # El bucket versionado conserva versiones y delete markers. Hay que
+        # actualizar force_destroy en el estado antes de destruirlo para que
+        # Terraform elimine todas las versiones y no falle con BucketNotEmpty.
+        Invoke-Terraform $BootstrapDir @("apply", "-auto-approve", "-input=false", "-var=force_destroy_state_bucket=true")
+    }
     Invoke-Terraform $BootstrapDir @("destroy", "-auto-approve", "-input=false", "-var=force_destroy_state_bucket=true")
     if (-not $DryRun) {
         Remove-Item $BackendFile -Force -ErrorAction SilentlyContinue
@@ -107,12 +113,18 @@ $instances = (@(aws ec2 describe-instances --filters "Name=tag:Project,Values=cr
 $volumes = (@(aws ec2 describe-volumes --filters "Name=tag:Project,Values=crime-board" --query "Volumes[].VolumeId" --output text) -join "").Trim()
 $secrets = (@(aws secretsmanager list-secrets --query "SecretList[?starts_with(Name,'crime-board-hito3-lab')].Name" --output text) -join "").Trim()
 $vpcs = (@(aws ec2 describe-vpcs --filters "Name=tag:Project,Values=crime-board" --query "Vpcs[].VpcId" --output text) -join "").Trim()
+$iamRoles = (@(aws iam list-roles --query "Roles[?starts_with(RoleName,'crime-board')].RoleName" --output text) -join "").Trim()
+$iamProfiles = (@(aws iam list-instance-profiles --query "InstanceProfiles[?starts_with(InstanceProfileName,'crime-board')].InstanceProfileName" --output text) -join "").Trim()
+$stateBuckets = if ($KeepBackend) { "" } else { (@(aws s3api list-buckets --query "Buckets[?starts_with(Name,'crime-board-tfstate-')].Name" --output text) -join "").Trim() }
 
 $remaining = @()
 if ($instances -and $instances -ne "None") { $remaining += "EC2: $instances" }
 if ($volumes -and $volumes -ne "None") { $remaining += "EBS: $volumes" }
 if ($secrets -and $secrets -ne "None") { $remaining += "Secrets: $secrets" }
 if ($vpcs -and $vpcs -ne "None") { $remaining += "VPC: $vpcs" }
+if ($iamRoles -and $iamRoles -ne "None") { $remaining += "IAM roles: $iamRoles" }
+if ($iamProfiles -and $iamProfiles -ne "None") { $remaining += "IAM profiles: $iamProfiles" }
+if ($stateBuckets -and $stateBuckets -ne "None") { $remaining += "S3 state: $stateBuckets" }
 
 if ($remaining.Count -gt 0) {
     Write-Host "Quedan recursos:" -ForegroundColor Red

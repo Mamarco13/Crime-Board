@@ -17,6 +17,7 @@ on:
     branches:
       - main
       - master
+      - feat/hito-4
 
 # Permiso mínimo por defecto. El job de publicación lo amplía explícitamente
 # con `packages: write`; el resto de jobs solo necesitan leer el código.
@@ -52,6 +53,25 @@ jobs:
           dockerfile: Dockerfile
           recursive: true
           failure-threshold: warning
+
+      - name: Validar Compose de producción sin build local
+        shell: bash
+        env:
+          IMAGE_TAG: sha-ci-validation
+          POSTGRES_DB: crimeboard
+          POSTGRES_USER: crimeboard
+          POSTGRES_PASSWORD: ci-validation-password
+          REDIS_PASSWORD: ci-validation-redis
+          APP_SECRET_KEY: ci-validation-app-secret
+          JWT_SECRET_KEY: ci-validation-jwt-secret
+          INTERNAL_API_KEY: ci-validation-internal-key
+        run: |
+          set -euo pipefail
+          if grep -Eq '^[[:space:]]*build:' deploy/compose.prod.yaml; then
+            echo "deploy/compose.prod.yaml no debe contener build:" >&2
+            exit 1
+          fi
+          docker compose -f deploy/compose.prod.yaml config --quiet
 
       - name: Configurar Python 3.12
         uses: actions/setup-python@v5
@@ -117,14 +137,31 @@ jobs:
       # Si falla un servicio, el otro sigue construyéndose.
       fail-fast: false
       matrix:
-        service:
-          - level-management-service
-          - playground-engine-service
-          - user-service
-          - rating-service
-          - progress-service
-          - postgres
-          - redis
+        include:
+          - service: level-management-service
+            context: ./services/level-management-service
+            dockerfile: ./services/level-management-service/Dockerfile
+          - service: playground-engine-service
+            context: ./services/playground-engine-service
+            dockerfile: ./services/playground-engine-service/Dockerfile
+          - service: user-service
+            context: ./services/user-service
+            dockerfile: ./services/user-service/Dockerfile
+          - service: rating-service
+            context: ./services/rating-service
+            dockerfile: ./services/rating-service/Dockerfile
+          - service: progress-service
+            context: ./services/progress-service
+            dockerfile: ./services/progress-service/Dockerfile
+          - service: postgres
+            context: ./services/postgres
+            dockerfile: ./services/postgres/Dockerfile
+          - service: redis
+            context: ./services/redis
+            dockerfile: ./services/redis/Dockerfile
+          - service: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
 
     steps:
       - name: Checkout del repositorio
@@ -163,8 +200,8 @@ jobs:
       - name: Construir y publicar imagen
         uses: docker/build-push-action@v5
         with:
-          context: ./services/${{ matrix.service }}
-          file: ./services/${{ matrix.service }}/Dockerfile
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
           target: runtime
           push: true
           tags: ${{ steps.meta.outputs.tags }}

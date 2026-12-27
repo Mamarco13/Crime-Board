@@ -63,3 +63,20 @@ module "compute" {
   ghcr_image_tag    = var.ghcr_image_tag
   tags              = local.common_tags
 }
+
+# Hito 4: OIDC de GitHub + roles de auditoría y despliegue por SSM.
+# Se activa cuando lab-up.ps1 pasa el bucket de estado (o se define en tfvars).
+module "github_actions" {
+  source = "../../modules/github_actions"
+  count  = var.terraform_state_bucket != "" ? 1 : 0
+
+  name_prefix              = local.name_prefix
+  aws_region               = var.aws_region
+  github_repository        = var.github_repository
+  github_branch            = var.github_branch
+  github_oidc_provider_arn = var.github_oidc_provider_arn
+  state_bucket_name        = var.terraform_state_bucket
+  state_key                = var.terraform_state_key
+  instance_id              = module.compute.instance_id
+  tags                     = local.common_tags
+}

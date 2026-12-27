@@ -25,8 +25,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from .config import Settings
 from .database import init_database
+from .levels import anonymize_level_creator
 from .models import TokenResponse, UserLogin, UserPublic, UserRegister
 from .progress import purge_progress_data
+from .ratings import purge_ratings_data
 from .repository import (
     InMemoryUserRepository,
     SqlUserRepository,
@@ -219,7 +221,7 @@ async def register(
             detail=f"Ya existe una cuenta con ese {exc.field}",
         ) from exc
 
-    logger.info("Cuenta creada: %s (%s)", user.username, user.user_id)
+    logger.info("Cuenta creada: %s", user.user_id)
     return UserPublic.model_validate(user)
 
 
@@ -252,7 +254,7 @@ async def login(
         issuer=settings.jwt_issuer,
         expires_minutes=settings.access_token_expire_minutes,
     )
-    logger.info("Login correcto: %s", user.username)
+    logger.info("Login correcto: %s", user.user_id)
     return TokenResponse(
         access_token=token,
         username=user.username,
@@ -292,11 +294,39 @@ async def delete_user(
             detail="No puedes eliminar la cuenta de otro usuario",
         )
 
+    # Purga primero los datos derivados. Si algún servicio configurado falla,
+    # la cuenta se conserva para que el usuario pueda reintentar el borrado.
+    failed: list[str] = []
+    if settings.progress_service_url and not await purge_progress_data(
+        settings, user_id
+    ):
+        failed.append("progreso")
+    if settings.rating_service_url and not await purge_ratings_data(
+        settings, user_id
+    ):
+        failed.append("valoraciones")
+    if settings.level_management_service_url and not await anonymize_level_creator(
+        settings, current_user.username
+    ):
+        failed.append("autoría de niveles")
+
+    if failed:
+        logger.warning(
+            "Purga incompleta para %s: %s",
+            user_id,
+            ", ".join(failed),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "No se pudieron eliminar todos los datos asociados a la cuenta. "
+                "Inténtalo de nuevo."
+            ),
+        )
+
     if not await repository.delete(user_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cuenta no encontrada",
         )
     logger.info("Cuenta eliminada: %s", user_id)
-    # Best-effort: la cuenta ya no existe aunque Progress Service no responda.
-    await purge_progress_data(settings, user_id)

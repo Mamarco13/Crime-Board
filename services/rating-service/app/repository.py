@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -76,6 +76,8 @@ class RatingRepository(Protocol):
         offset: int = 0,
     ) -> list[UserRatingRecord]: ...
 
+    async def purge_user(self, user_id: str) -> int: ...
+
 
 class InMemoryRatingRepository:
     """Valoraciones efímeras protegidas por el propio event loop."""
@@ -121,6 +123,12 @@ class InMemoryRatingRepository:
         ]
         rows.sort(key=lambda row: row.updated_at, reverse=True)
         return rows[offset : offset + limit]
+
+    async def purge_user(self, user_id: str) -> int:
+        keys = [key for key in self._ratings if key[1] == user_id]
+        for key in keys:
+            del self._ratings[key]
+        return len(keys)
 
 
 class SqlRatingRepository:
@@ -209,3 +217,10 @@ class SqlRatingRepository:
             )
             for row in rows
         ]
+
+    async def purge_user(self, user_id: str) -> int:
+        statement = delete(RatingModel).where(RatingModel.user_id == user_id)
+        async with self._session_factory() as session:
+            result = await session.execute(statement)
+            await session.commit()
+            return int(result.rowcount or 0)

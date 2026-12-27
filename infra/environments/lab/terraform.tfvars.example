@@ -8,3 +8,10 @@ allowed_ingress_cidr = "203.0.113.10/32" # Sustituye por tu IP pública /32
 instance_type        = "t3.micro"
 data_volume_size_gb  = 8
 ghcr_image_tag       = "sha-eb9556e"
+
+# Hito 4: los scripts rellenan terraform_state_bucket automáticamente desde
+# backend.hcl. Si aplicas Terraform a mano, copia el nombre del bucket aquí
+# para que se creen los roles OIDC de GitHub Actions.
+# terraform_state_bucket = "crime-board-tfstate-xxxxxxxx"
+# github_repository      = "Mamarco13/Crime-Board"
+# github_branch          = "main"

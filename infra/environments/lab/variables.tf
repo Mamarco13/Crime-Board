@@ -83,6 +83,36 @@ variable "ghcr_image_tag" {
   default     = "sha-eb9556e"
 }
 
+variable "terraform_state_bucket" {
+  description = "Bucket S3 del estado remoto. Si está vacío no se crean los roles OIDC de GitHub Actions."
+  type        = string
+  default     = ""
+}
+
+variable "terraform_state_key" {
+  description = "Clave del objeto de estado remoto."
+  type        = string
+  default     = "hito3/lab/terraform.tfstate"
+}
+
+variable "github_repository" {
+  description = "Repositorio de GitHub autorizado mediante OIDC (propietario/nombre)."
+  type        = string
+  default     = "Mamarco13/Crime-Board"
+}
+
+variable "github_branch" {
+  description = "Rama autorizada a asumir los roles de GitHub Actions."
+  type        = string
+  default     = "main"
+}
+
+variable "github_oidc_provider_arn" {
+  description = "ARN de un proveedor OIDC de GitHub existente. Vacío para crear uno."
+  type        = string
+  default     = ""
+}
+
 variable "tags" {
   description = "Etiquetas adicionales para todos los recursos."
   type        = map(string)

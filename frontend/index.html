@@ -3736,6 +3736,8 @@
 
   <!-- Lucide Icons (CDN). Los iconos propios del tablón usan el sprite embebido como respaldo offline. -->
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <!-- Configuración de endpoints: local por defecto; en producción Nginx sirve /config.js. -->
+  <script src="config.js"></script>
   <script>
 (() => {
   'use strict';
@@ -3743,12 +3745,13 @@
   /* =======================================================================
      01. CONSTANTES, DATOS LOCALES Y TIPOS
      ======================================================================= */
+  const RUNTIME_API = window.OPENCRIME_API || {};
   const DEFAULT_API = {
-    level: 'http://127.0.0.1:8000',
-    engine: 'http://127.0.0.1:8001',
-    user: 'http://127.0.0.1:8002',
-    rating: 'http://127.0.0.1:8003',
-    progress: 'http://127.0.0.1:8004'
+    level: RUNTIME_API.level || 'http://127.0.0.1:8000',
+    engine: RUNTIME_API.engine || 'http://127.0.0.1:8001',
+    user: RUNTIME_API.user || 'http://127.0.0.1:8002',
+    rating: RUNTIME_API.rating || 'http://127.0.0.1:8003',
+    progress: RUNTIME_API.progress || 'http://127.0.0.1:8004'
   };
 
   const STORAGE = {
