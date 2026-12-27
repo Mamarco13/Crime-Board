@@ -1,0 +1,24 @@
+=== HITO 4 - CI -> CD AUTOMATICO (EJECUCION FINAL LIMPIA) ===
+Fecha: 2026-12-27 (UTC)
+Repositorio: Mamarco13/Crime-Board
+Rama principal: main
+Commit de main: 41ceaa8de79e75e45a66db1569f32905db37277b
+
+CI run: 52141363671 (intento 3) | https://github.com/Mamarco13/Crime-Board/actions/runs/52141363671
+  evento=push | estado=completed/success
+  Jobs CI: Lint & Test + Build & Push de 8 imagenes (7 servicios/datos + frontend): todos success.
+
+CD run: 52142655897 | https://github.com/Mamarco13/Crime-Board/actions/runs/52142655897
+  trigger=workflow_run tras CI success en main | CD_ENABLED=true
+  estado=completed/success
+  Jobs CD:
+  - Comprobar condiciones y CD_ENABLED: completed/success
+  - Auditoría Terraform del Reconciler: completed/success
+  - Despliegue inmutable por SSM: completed/success
+  - Verificar imágenes y salud: completed/success
+  - Rollback al tag anterior: completed/skipped
+
+Despliegue: reemplazo inmutable con tag sha-41ceaa8 mediante docker compose pull + up -d --no-build.
+Acceso al host: SSM Run Command; sin SSH ni clave SSH.
+La ejecucion se disparo automaticamente tras el CI; no hubo despliegue manual.
+El historial completo del workflow incluye las correcciones previas de OIDC, exit code de Terraform y reproducibilidad de AMI/user_data.

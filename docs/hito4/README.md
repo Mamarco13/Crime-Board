@@ -1,6 +1,6 @@
 # Hito 4 — Despliegue Continuo, Reconciliación Automatizada y Seguridad
 
-> **Estado:** implementación preparada y validada en local sobre la rama de integración `feat/hito-4`. Las pruebas con infraestructura AWS real y las capturas del pipeline en GitHub quedan **pendientes de una ventana de laboratorio aprobada**; no se ha dejado ningún recurso cloud encendido.
+> **Estado:** completado y verificado en AWS (`eu-west-1`) el 27/12/2026. CI → CD automático, auditoría Reconciler (limpia y con deriva bloqueada), despliegue inmutable, IAM/OIDC, RGPD y teardown están documentados en [`evidence/`](evidence/). La ventana se ejecutó con `CD_ENABLED=true` y se dejó en `false`; todos los recursos AWS fueron destruidos.
 
 Este documento amplía los hitos 1, 2 y 3 sin reemplazarlos. El entorno local del
 Hito 2 sigue usando `compose.yaml`; el Hito 3 conserva su infraestructura
@@ -57,16 +57,16 @@ CD (CD_ENABLED=true)
 
 ## 3. Trabajo realizado y correspondencia con issues
 
-| Issue | Implementación | Evidencia local | Evidencia cloud |
+| Issue | Implementación | Evidencia local | Evidencia AWS |
 |---|---|---|---|
-| [#31](https://github.com/Mamarco13/Crime-Board/issues/31) Ciclo de vida y coste | `lab-up.ps1` pasa el bucket y muestra ARN; `cd.yml` no aprovisiona; documentación de `-KeepBackend` | Scripts revisados y sintaxis PowerShell validada | Pendiente de ventana aprobada |
-| [#32](https://github.com/Mamarco13/Crime-Board/issues/32) Imágenes inmutables | Matriz CI con contexto/Dockerfile explícitos; `frontend/Dockerfile`; validación sin `build:` | Build local de la imagen frontend correcto | Pendiente de ejecución CI con push a `main` |
-| [#33](https://github.com/Mamarco13/Crime-Board/issues/33) Compose de producción | `deploy/compose.prod.yaml`, `config.js`/`config.prod.js`, Nginx, subdirectorios EBS en `user_data.sh.tftpl` | `docker compose config` válido con variables de entorno | Pendiente de demo en EC2 |
-| [#34](https://github.com/Mamarco13/Crime-Board/issues/34) OIDC y mínimo privilegio | Módulo `github_actions` con roles audit/deploy separados y confianza limitada a `repo:Mamarco13/Crime-Board:ref:refs/heads/main` | `terraform fmt` y `terraform validate` correctos | Pendiente de `lab-up` y captura de roles |
-| [#35](https://github.com/Mamarco13/Crime-Board/issues/35) Auditoría Reconciler | Job `audit`: `terraform plan -detailed-exitcode`; exit 0 sigue, 1 falla, 2 bloquea | Workflow validado sintácticamente | Pendiente de ejecución y prueba de deriva |
-| [#36](https://github.com/Mamarco13/Crime-Board/issues/36) Deploy SSM/verify/rollback | Jobs `deploy`, `verify`, `rollback` con polling SSM y tags en la instancia | Workflow validado sintácticamente | Pendiente de ejecución real |
-| [#37](https://github.com/Mamarco13/Crime-Board/issues/37) Borrado RGPD | Purga de valoraciones, anonimización de autoría y coordinación en User Service; logs sin nombres | Pruebas de rating (6), user (7) y level (21) en verde | Prueba manual de borrado en la demo |
-| [#38](https://github.com/Mamarco13/Crime-Board/issues/38) Documentación y apagado | Este README, `rgpd.md`, README principal e `infra/README.md` | Revisión de enlaces y comandos | Evidencias pendientes de adjuntar |
+| [#31](https://github.com/Mamarco13/Crime-Board/issues/31) Ciclo de vida y coste | `lab-up.ps1` pasa el bucket y muestra ARN; `cd.yml` no aprovisiona; documentación de `-KeepBackend` | Scripts revisados y sintaxis PowerShell validada | [`evidence/07-teardown.txt`](evidence/07-teardown.txt) |
+| [#32](https://github.com/Mamarco13/Crime-Board/issues/32) Imágenes inmutables | Matriz CI con contexto/Dockerfile explícitos; `frontend/Dockerfile`; validación sin `build:` | Build local de la imagen frontend correcto | [`evidence/01-ci-cd-pipeline.txt`](evidence/01-ci-cd-pipeline.txt), [`evidence/05-ghcr-images.txt`](evidence/05-ghcr-images.txt) |
+| [#33](https://github.com/Mamarco13/Crime-Board/issues/33) Compose de producción | `deploy/compose.prod.yaml`, `config.js`/`config.prod.js`, Nginx, subdirectorios EBS en `user_data.sh.tftpl` | `docker compose config` válido con variables de entorno | [`evidence/03-deploy-verify.txt`](evidence/03-deploy-verify.txt) |
+| [#34](https://github.com/Mamarco13/Crime-Board/issues/34) OIDC y mínimo privilegio | Módulo `github_actions` con roles audit/deploy separados y confianza limitada a la rama `main` (subject inmutable con IDs y formato legacy) | `terraform fmt` y `terraform validate` correctos | [`evidence/04-security-rgpd.txt`](evidence/04-security-rgpd.txt) |
+| [#35](https://github.com/Mamarco13/Crime-Board/issues/35) Auditoría Reconciler | Job `audit`: `terraform plan -detailed-exitcode`; exit 0 sigue, 1 falla, 2 bloquea | Workflow validado sintácticamente | [`evidence/02-reconciler-audit-drift.txt`](evidence/02-reconciler-audit-drift.txt) |
+| [#36](https://github.com/Mamarco13/Crime-Board/issues/36) Deploy SSM/verify/rollback | Jobs `deploy`, `verify`, `rollback` con polling SSM y tags en la instancia | Workflow validado sintácticamente | [`evidence/01-ci-cd-pipeline.txt`](evidence/01-ci-cd-pipeline.txt), [`evidence/03-deploy-verify.txt`](evidence/03-deploy-verify.txt) |
+| [#37](https://github.com/Mamarco13/Crime-Board/issues/37) Borrado RGPD | Purga de valoraciones, anonimización de autoría y coordinación en User Service; logs sin nombres | Pruebas de rating (6), user (7) y level (21) en verde | [`evidence/06-rgpd-live-delete.txt`](evidence/06-rgpd-live-delete.txt) |
+| [#38](https://github.com/Mamarco13/Crime-Board/issues/38) Documentación y apagado | Este README, `rgpd.md`, README principal e `infra/README.md` | Revisión de enlaces y comandos | [`evidence/01`–`07`](evidence/) y [`evidence/07-teardown.txt`](evidence/07-teardown.txt) |
 
 ## 4. Secrets y variables de GitHub
 
@@ -93,7 +93,9 @@ Configurar en `Mamarco13/Crime-Board` → Settings → Secrets and variables →
 > como en el Hito 3. No se copian al repositorio ni a las variables de GitHub.
 > OIDC evita almacenar claves AWS de larga duración; si se exigiera el uso
 > literal de claves estáticas en GitHub Secrets, debe resolverse antes de
-> crear usuarios IAM con claves.
+> crear usuarios IAM con claves. La confianza OIDC acepta el subject inmutable
+> con IDs de propietario/repositorio que emite GitHub actualmente y el formato
+> legacy; `CD_ENABLED` quedó en `false` al terminar la ventana.
 
 ### Visibilidad de GHCR
 
@@ -162,32 +164,47 @@ red de seguridad).
   interna y autorización).
 - `pytest` de `services/user-service`: 7 pruebas correctas (purga de
   valoraciones/autoría y coordinación de borrado).
+- `pytest` de `services/playground-engine-service`: 24 pruebas correctas.
+- `pytest` de `services/progress-service`: 14 pruebas correctas.
 - `pytest` de `services/level-management-service`: 21 pruebas correctas
   (incluida anonimización de autor).
+- Total: **72 pruebas** en verde; Ruff sin errores.
 - `terraform fmt` y `terraform validate` del entorno de laboratorio.
 - `docker compose config` de `deploy/compose.prod.yaml` con variables de
   prueba y ausencia de `build:`.
 - Construcción local de la imagen `frontend` con Nginx sin privilegios.
 
-### Pendientes de ventana AWS aprobada
+### Verificadas en AWS (27/12/2026)
 
-Guardar cada resultado en `docs/hito4/evidence/` sin incluir secretos, `.env`,
-claves ni planes Terraform completos:
+Toda la evidencia está en [`docs/hito4/evidence/`](evidence/) y no contiene
+secretos, `.env`, claves ni planes completos:
 
-1. Captura de CI verde y CD disparado automáticamente tras un merge a `main`
-   con `CD_ENABLED=true`.
-2. Salida del job `audit` con código `0`.
-3. Deriva controlada: modificar una etiqueta reversible de un recurso, ver que
-   `audit` devuelve `2` y bloquea `deploy`; reconciliar con
-   `terraform apply` (operación humana) y repetir hasta obtener `0`.
-4. Captura del job `deploy` y `verify` con el tag `sha-<7>` activo.
-5. Prueba de rollback controlada y evidencia del tag restaurado.
-6. Persistencia: reiniciar contenedores y comprobar que PostgreSQL conserva
-   los datos en `/srv/opencrime-data/postgres`.
-7. Prueba de borrado de cuenta verificando progreso, valoraciones y autoría
-   anonimizada.
-8. Políticas IAM/OIDC y salida de `lab-down.ps1 -KeepBackend`.
-9. Estado del presupuesto y ausencia de recursos facturables.
+1. [`01-ci-cd-pipeline.txt`](evidence/01-ci-cd-pipeline.txt): CI en verde y
+   CD disparado automáticamente en `main`, desplegando `sha-41ceaa8`.
+2. [`02-reconciler-audit-drift.txt`](evidence/02-reconciler-audit-drift.txt):
+   auditoría limpia con `exit 0`; deriva controlada en `Name` con
+   `Plan: 0 to add, 1 to change, 0 to destroy`, `exit 2` y deploy bloqueado;
+   reconciliación con `terraform apply` y `plan` posterior `0`.
+3. [`03-deploy-verify.txt`](evidence/03-deploy-verify.txt): 8 contenedores
+   sanos con tag `sha-41ceaa8`, proxy Nginx respondiendo y título de la SPA
+   servido correctamente.
+4. [`04-security-rgpd.txt`](evidence/04-security-rgpd.txt): OIDC y roles de
+   mínimo privilegio, sin SSH ni key pair, EBS/S3 cifrados, Secrets Manager y
+   región `eu-west-1`; nombres de secrets/variables de GitHub.
+5. [`05-ghcr-images.txt`](evidence/05-ghcr-images.txt): las 8 imágenes
+   inmutables `sha-41ceaa8` son accesibles públicamente en GHCR.
+6. [`06-rgpd-live-delete.txt`](evidence/06-rgpd-live-delete.txt): alta,
+   login, voto, borrado de cuenta y purga de la valoración comprobados en vivo.
+7. [`07-teardown.txt`](evidence/07-teardown.txt): `lab-down.ps1` destruyó
+   30 recursos del laboratorio y 7 del backend; verificación independiente sin
+   EC2, EBS, snapshots, EIP, VPC, secretos, buckets ni IAM/OIDC; budget 1 USD
+   con gasto real 0,0 USD y previsión 0,002 USD.
+
+Ajustes de reproducibilidad detectados y corregidos durante la ventana:
+`terraform_wrapper: false` en `setup-terraform` para preservar el código de
+salida 2 de `terraform plan`, AMI fijada en la configuración del laboratorio
+y `.gitattributes` con LF para `user_data.sh.tftpl`; así la auditoría no
+produce cambios espurios entre Windows y el runner Linux.
 
 ## 7. Protección de `main` y flujo de PRs
 
@@ -195,8 +212,8 @@ claves ni planes Terraform completos:
   secundarias.
 - **No se abre ni mergea ningún PR hacia `main` sin confirmación humana
   explícita.** No se activa auto-merge.
-- Mientras el PR hacia `main` esté pendiente, `CD_ENABLED` debe permanecer en
-  `false` salvo que la persona autoricen una ventana concreta.
+- En esta entrega el propietario autorizó explícitamente los PR de código y
+  evidencias; tras la ventana, `CD_ENABLED` quedó en `false`.
 - El PR de entrega de `entrega4.md` al repositorio de la asignatura es
   independiente y también espera confirmación humana.
 
@@ -209,5 +226,10 @@ claves ni planes Terraform completos:
   no una decisión automática de CD.
 - El EBS del laboratorio no tiene snapshots automáticos; los datos de la demo
   son sintéticos y se destruyen en el apagado.
-- La prueba real de drift, despliegue y rollback en AWS está pendiente hasta
-  disponer de una ventana aprobada que evite costes innecesarios.
+- La ruta de rollback está implementada y validada sintácticamente, pero en la
+  ventana real no se forzó un fallo de healthcheck para no introducir
+  indisponibilidad; la evidencia live cubre despliegue, verificación y bloqueo
+  por deriva con reconciliación manual.
+- El laboratorio se destruyó al finalizar (incluido el backend S3): no queda
+  ningún recurso facturable activo, aunque la facturación de AWS puede
+  reflejarse con retraso.

@@ -1,0 +1,23 @@
+=== TEARDOWN Y VERIFICACION FINAL DE AWS ===
+Fecha: 2026-12-27T17:16:36Z
+
+--- Salida relevante de infra/scripts/lab-down.ps1 ---
+Destroy complete! Resources: 30 destroyed.
+Destroy complete! Resources: 7 destroyed.
+Sistema apagado. No quedan EC2, EBS, secretos ni VPC del Hito 3.
+Backend S3 destruido. Coste recurrente: 0 USD.
+El budget 'crime-board-lab' sigue activo (gratuito) con alertas > 0.5 USD.
+
+--- Verificacion independiente con AWS CLI ---
+EC2 del proyecto: 0
+EBS del proyecto: 0
+Snapshots propios: 0
+Elastic IPs: 0
+VPC del proyecto: 0
+Secretos crime-board*: 0
+Buckets S3 crime-board-tfstate-*: 0
+Roles IAM crime-board*: 0
+Instance profiles crime-board*: 0
+Proveedores OIDC: 0
+Budget crime-board-lab (limite, gasto real, previsto): 1.0	0.0	0.002
+GitHub variable CD_ENABLED: false

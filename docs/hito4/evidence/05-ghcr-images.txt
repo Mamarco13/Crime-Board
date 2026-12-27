@@ -1,0 +1,10 @@
+=== GHCR imagenes inmutables publicas (consulta anonima) ===
+Tag: sha-41ceaa8
+level-management-service => OK | Digest:    sha256:f13a3e60229ab9f586e46bdd366eb07f859af906cc6661cfc6c753961727aa0a
+playground-engine-service => OK | Digest:    sha256:34ee41f68669b73306a6cab27d5fbb0a76bdda67e1d8cd5b7ae8d6268723f486
+user-service => OK | Digest:    sha256:3208aaa7657503b7e668bd79ce6fa604005f08850f9143eae07e0646c4ac6e6c
+rating-service => OK | Digest:    sha256:9a72283a08201e8a9f1b93d90a02477a5b616ed0b54a94965d0d1397a37b4a1c
+progress-service => OK | Digest:    sha256:395f0601f36eff66fb0ba8965bdee48b32887f797a32db6f28795b3a5609f0cc
+postgres => OK | Digest:    sha256:359fc9fee88fb409eeeb45e89e7c104871b6c0cc49522bbd18a8fb7f8d2675c2
+redis => OK | Digest:    sha256:eeb2a2f1d7bc6839bf963f88ce6234b3ffd6c1d9659262f47c74c2fe60a92951
+frontend => OK | Digest:    sha256:bf0970423cc26c3a1f59f9780759dddb4362cc8b73833dc449051eda1a252096

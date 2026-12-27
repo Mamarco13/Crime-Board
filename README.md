@@ -363,3 +363,7 @@ y el borrado están en **[docs/hito4/rgpd.md](docs/hito4/rgpd.md)**.
 - **Protección de `main`:** las ramas de trabajo se integran primero en
   `feat/hito-4`; ningún PR hacia `main` ni la entrega al repositorio de la
   asignatura se abre sin confirmación humana.
+- **Verificación (27/12/2026):** CI→CD automático en AWS `eu-west-1`,
+  auditoría con `terraform plan -detailed-exitcode`, bloqueo por deriva,
+  reconciliación, despliegue `sha-41ceaa8`, borrado RGPD en vivo y teardown
+  completo. Evidencias en [`docs/hito4/evidence/`](docs/hito4/evidence/).
