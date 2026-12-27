@@ -1,0 +1,53 @@
+=== PRUEBA DE ROLLBACK EN VIVO (SEGUNDA VENTANA) ===
+Fecha: 2026-12-27T23:22:14Z (UTC)
+Repositorio: Mamarco13/Crime-Board | Rama: main | Commit: b0f8344
+
+1) Estado inicial de la prueba
+   - Instancia EC2 nueva preparada con lab-up.ps1; bootstrap completo y 8 contenedores sanos.
+   - Version estable desplegada previamente: tag sha-41ceaa8 (current-image-tag=sha-41ceaa8).
+   - CD_ENABLED=true durante la ventana.
+
+2) Intento de despliegue de la nueva version y fallo inducido
+   - CI run 52143815038 intento 3: success; imagenes sha-b0f8344 disponibles.
+   - CD run 52186618324 disparado automaticamente por workflow_run.
+   - Nota: el intento 2 de CI fallo por timeout transitorio de GHCR al subir redis; se relanzo con exito (intento 3).
+   - Jobs CD:
+       Comprobar condiciones y CD_ENABLED: success
+       Auditoria Terraform del Reconciler: success (auditoria limpia, exit 0)
+       Despliegue inmutable por SSM: success (desplego sha-b0f8344; guardo previous-image-tag=sha-41ceaa8)
+       Verificar imagenes y salud: failure
+       Rollback al tag anterior: success
+   - Fallo controlado: un vigilante temporal en la EC2 detecto current-image-tag=sha-b0f8344 y detuvo el contenedor open-crime-frontend-1.
+   - Log del vigilante:
+       2026-12-27T23:17:11Z detectado tag sha-b0f8344; deteniendo frontend
+       2026-12-27T23:17:12Z frontend detenido
+   - Job verify: la comprobacion de salud de los contenedores detecto el frontend detenido y salio con exit 1.
+   - Resultado global del workflow CD: failure (esperado porque verify fallo); el job de rollback se ejecuto y termino success.
+   - Log del job rollback:
+       Rollback correcto a sha-41ceaa8
+
+3) Estado tras el rollback en la EC2 (capturado antes del teardown)
+current_tag=sha-41ceaa8 previous_tag=sha-41ceaa8 current_commit=b0f83448bf3bda7ef84d551ba48be2edb67f11a1 ---WATCH-LOG--- 2026-12-27T23:17:11+00:00 detectado tag sha-b0f8344; deteniendo frontend open-crime-frontend-1 2026-12-27T23:17:12+00:00 frontend detenido ---COMPOSE-PS--- NAME                                     IMAGE                                                                 COMMAND                  SERVICE                     CREATED              STATUS                        PORTS open-crime-frontend-1                    ghcr.io/mamarco13/crime-board/frontend:sha-41ceaa8                    "/docker-entrypoint.à"   frontend                    About a minute ago   Up About a minute (healthy)   127.0.0.1:8080->8080/tcp open-crime-level-management-service-1    ghcr.io/mamarco13/crime-board/level-management-service:sha-41ceaa8    "python -m uvicorn aà"   level-management-service    About a minute ago   Up About a minute (healthy)   8000/tcp open-crime-playground-engine-service-1   ghcr.io/mamarco13/crime-board/playground-engine-service:sha-41ceaa8   "python -m uvicorn aà"   playground-engine-service   About a minute ago   Up About a minute (healthy)   8000/tcp open-crime-postgres-1                    ghcr.io/mamarco13/crime-board/postgres:sha-41ceaa8                    "docker-entrypoint.sà"   postgres                    About a minute ago   Up About a minute (healthy)    open-crime-progress-service-1            ghcr.io/mamarco13/crime-board/progress-service:sha-41ceaa8            "python -m uvicorn aà"   progress-service            About a minute ago   Up About a minute (healthy)   8000/tcp open-crime-rating-service-1              ghcr.io/mamarco13/crime-board/rating-service:sha-41ceaa8              "python -m uvicorn aà"   rating-service              About a minute ago   Up About a minute (healthy)   8000/tcp open-crime-redis-1                       ghcr.io/mamarco13/crime-board/redis:sha-41ceaa8                       "docker-entrypoint.sà"   redis                       About a minute ago   Up About a minute (healthy)    open-crime-user-service-1                ghcr.io/mamarco13/crime-board/user-service:sha-41ceaa8                "python -m uvicorn aà"   user-service                About a minute ago   Up About a minute (healthy)   8000/tcp ---IMAGES--- /open-crime-frontend-1 ghcr.io/mamarco13/crime-board/frontend:sha-41ceaa8 healthy /open-crime-level-management-service-1 ghcr.io/mamarco13/crime-board/level-management-service:sha-41ceaa8 healthy /open-crime-playground-engine-service-1 ghcr.io/mamarco13/crime-board/playground-engine-service:sha-41ceaa8 healthy /open-crime-postgres-1 ghcr.io/mamarco13/crime-board/postgres:sha-41ceaa8 healthy /open-crime-progress-service-1 ghcr.io/mamarco13/crime-board/progress-service:sha-41ceaa8 healthy /open-crime-rating-service-1 ghcr.io/mamarco13/crime-board/rating-service:sha-41ceaa8 healthy /open-crime-redis-1 ghcr.io/mamarco13/crime-board/redis:sha-41ceaa8 healthy /open-crime-user-service-1 ghcr.io/mamarco13/crime-board/user-service:sha-41ceaa8 healthy ---PROXY-HEALTH--- healthz => ok  svc/level/health => {"status":"ok","service":"level-management"} svc/engine/health => {"status":"ok","service":"playground-engine"} svc/user/health => {"status":"ok","service":"user-service"} svc/rating/health => {"status":"ok","service":"rating-service"} svc/progress/health => {"status":"ok","service":"progress-service"} 
+
+4) Teardown final de la ventana y verificacion independiente
+Destroy complete! Resources: 30 destroyed.
+Destroy complete! Resources: 7 destroyed.
+Sistema apagado. No quedan EC2, EBS, secretos ni VPC del Hito 3.
+Backend S3 destruido. Coste recurrente: 0 USD.
+El budget 'crime-board-lab' sigue activo (gratuito) con alertas > 0.5 USD.
+
+--- AWS CLI ---
+EC2 del proyecto: 0
+EBS del proyecto: 0
+Snapshots propios: 0
+Elastic IPs: 0
+VPC del proyecto: 0
+Secretos crime-board*: 0
+Buckets S3 crime-board-tfstate-*: 0
+Roles IAM crime-board*: 0
+Instance profiles crime-board*: 0
+Proveedores OIDC: 0
+Budget crime-board-lab (limite, gasto real, previsto): 1.0	0.0	0.002
+GitHub variable CD_ENABLED: false
+
+Nota: current-commit es un archivo informativo que puede conservar el ultimo SHA solicitado; la version efectiva se comprueba por current-image-tag y las imagenes activas.

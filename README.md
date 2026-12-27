@@ -365,5 +365,6 @@ y el borrado están en **[docs/hito4/rgpd.md](docs/hito4/rgpd.md)**.
   asignatura se abre sin confirmación humana.
 - **Verificación (27/12/2026):** CI→CD automático en AWS `eu-west-1`,
   auditoría con `terraform plan -detailed-exitcode`, bloqueo por deriva,
-  reconciliación, despliegue `sha-41ceaa8`, borrado RGPD en vivo y teardown
-  completo. Evidencias en [`docs/hito4/evidence/`](docs/hito4/evidence/).
+  reconciliación, despliegue `sha-41ceaa8`, rollback live verificado el
+  28/12/2026, borrado RGPD en vivo y teardown completo. Evidencias en
+  [`docs/hito4/evidence/`](docs/hito4/evidence/).
