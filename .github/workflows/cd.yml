@@ -26,15 +26,15 @@ jobs:
     name: Comprobar condiciones y CD_ENABLED
     runs-on: ubuntu-latest
     outputs:
-      run: ${ steps.check.outputs.run }
+      run: ${{ steps.check.outputs.run }}
     steps:
       - id: check
         env:
-          WF_CONCLUSION: ${ github.event.workflow_run.conclusion }
-          WF_EVENT: ${ github.event.workflow_run.event }
-          WF_BRANCH: ${ github.event.workflow_run.head_branch }
-          WF_REPO: ${ github.event.workflow_run.head_repository.full_name }
-          CD_ENABLED: ${ vars.CD_ENABLED }
+          WF_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WF_EVENT: ${{ github.event.workflow_run.event }}
+          WF_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WF_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          CD_ENABLED: ${{ vars.CD_ENABLED }}
         run: |
           if [[ "$WF_CONCLUSION" == "success" && "$WF_EVENT" == "push" && "$WF_BRANCH" == "main" && "$WF_REPO" == "Mamarco13/Crime-Board" && "$CD_ENABLED" == "true" ]]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -54,22 +54,22 @@ jobs:
       contents: read
       id-token: write
     env:
-      AWS_REGION: ${ vars.AWS_REGION || 'eu-west-1' }
+      AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-1' }}
       TF_IN_AUTOMATION: "true"
     outputs:
-      instance_id: ${ steps.plan.outputs.instance_id }
+      instance_id: ${{ steps.plan.outputs.instance_id }}
     steps:
       - name: Checkout del commit que superó CI
         uses: actions/checkout@v4
         with:
-          ref: ${ github.event.workflow_run.head_sha }
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Autenticación OIDC (rol de auditoría)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${ secrets.AWS_AUDIT_ROLE_ARN }
-          role-session-name: github-audit-${ github.run_id }
-          aws-region: ${ env.AWS_REGION }
+          role-to-assume: ${{ secrets.AWS_AUDIT_ROLE_ARN }}
+          role-session-name: github-audit-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Configurar Terraform
         uses: hashicorp/setup-terraform@v3
@@ -79,11 +79,11 @@ jobs:
       - name: Ejecutar terraform plan -detailed-exitcode
         id: plan
         env:
-          TF_STATE_BUCKET: ${ secrets.TF_STATE_BUCKET }
-          TF_STATE_KEY: ${ secrets.TF_STATE_KEY }
-          TF_VAR_allowed_ingress_cidr: ${ secrets.TF_VAR_ALLOWED_INGRESS_CIDR }
-          TF_VAR_terraform_state_bucket: ${ secrets.TF_STATE_BUCKET }
-          TF_VAR_aws_region: ${ env.AWS_REGION }
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+          TF_STATE_KEY: ${{ secrets.TF_STATE_KEY }}
+          TF_VAR_allowed_ingress_cidr: ${{ secrets.TF_VAR_ALLOWED_INGRESS_CIDR }}
+          TF_VAR_terraform_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
+          TF_VAR_aws_region: ${{ env.AWS_REGION }}
         run: |
           set -euo pipefail
           if [[ -z "$TF_STATE_BUCKET" || -z "$TF_STATE_KEY" || -z "$TF_VAR_allowed_ingress_cidr" ]]; then
@@ -133,23 +133,23 @@ jobs:
       contents: read
       id-token: write
     env:
-      AWS_REGION: ${ vars.AWS_REGION || 'eu-west-1' }
+      AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-1' }}
     outputs:
-      image_tag: ${ steps.send.outputs.image_tag }
+      image_tag: ${{ steps.send.outputs.image_tag }}
     steps:
       - name: Autenticación OIDC (rol de despliegue)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${ secrets.AWS_DEPLOY_ROLE_ARN }
-          role-session-name: github-deploy-${ github.run_id }
-          aws-region: ${ env.AWS_REGION }
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: github-deploy-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Ejecutar despliegue por SSM
         id: send
         shell: bash
         env:
-          INSTANCE_ID: ${ needs.audit.outputs.instance_id }
-          HEAD_SHA: ${ github.event.workflow_run.head_sha }
+          INSTANCE_ID: ${{ needs.audit.outputs.instance_id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           IMAGE_TAG="sha-${HEAD_SHA:0:7}"
@@ -271,20 +271,20 @@ jobs:
       contents: read
       id-token: write
     env:
-      AWS_REGION: ${ vars.AWS_REGION || 'eu-west-1' }
+      AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-1' }}
     steps:
       - name: Autenticación OIDC (rol de despliegue)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${ secrets.AWS_DEPLOY_ROLE_ARN }
-          role-session-name: github-verify-${ github.run_id }
-          aws-region: ${ env.AWS_REGION }
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: github-verify-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Comprobar tag activo y healthchecks por SSM
         shell: bash
         env:
-          INSTANCE_ID: ${ needs.audit.outputs.instance_id }
-          IMAGE_TAG: ${ needs.deploy.outputs.image_tag }
+          INSTANCE_ID: ${{ needs.audit.outputs.instance_id }}
+          IMAGE_TAG: ${{ needs.deploy.outputs.image_tag }}
         run: |
           set -euo pipefail
           {
@@ -362,19 +362,19 @@ jobs:
       contents: read
       id-token: write
     env:
-      AWS_REGION: ${ vars.AWS_REGION || 'eu-west-1' }
+      AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-1' }}
     steps:
       - name: Autenticación OIDC (rol de despliegue)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${ secrets.AWS_DEPLOY_ROLE_ARN }
-          role-session-name: github-rollback-${ github.run_id }
-          aws-region: ${ env.AWS_REGION }
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: github-rollback-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Restaurar tag anterior por SSM
         shell: bash
         env:
-          INSTANCE_ID: ${ needs.audit.outputs.instance_id }
+          INSTANCE_ID: ${{ needs.audit.outputs.instance_id }}
         run: |
           set -euo pipefail
           {
