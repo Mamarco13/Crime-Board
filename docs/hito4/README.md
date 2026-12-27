@@ -1,6 +1,6 @@
 # Hito 4 — Despliegue Continuo, Reconciliación Automatizada y Seguridad
 
-> **Estado:** completado y verificado en AWS (`eu-west-1`) el 27/12/2026. CI → CD automático, auditoría Reconciler (limpia y con deriva bloqueada), despliegue inmutable, IAM/OIDC, RGPD y teardown están documentados en [`evidence/`](evidence/). La ventana se ejecutó con `CD_ENABLED=true` y se dejó en `false`; todos los recursos AWS fueron destruidos.
+> **Estado:** completado y verificado en AWS (`eu-west-1`) el 27–28/12/2026. CI → CD automático, auditoría Reconciler (limpia y con deriva bloqueada), despliegue inmutable, rollback live, IAM/OIDC, RGPD y teardown están documentados en [`evidence/`](evidence/). Las ventanas se ejecutaron con `CD_ENABLED=true` y se dejó en `false`; todos los recursos AWS fueron destruidos.
 
 Este documento amplía los hitos 1, 2 y 3 sin reemplazarlos. El entorno local del
 Hito 2 sigue usando `compose.yaml`; el Hito 3 conserva su infraestructura
@@ -64,9 +64,9 @@ CD (CD_ENABLED=true)
 | [#33](https://github.com/Mamarco13/Crime-Board/issues/33) Compose de producción | `deploy/compose.prod.yaml`, `config.js`/`config.prod.js`, Nginx, subdirectorios EBS en `user_data.sh.tftpl` | `docker compose config` válido con variables de entorno | [`evidence/03-deploy-verify.txt`](evidence/03-deploy-verify.txt) |
 | [#34](https://github.com/Mamarco13/Crime-Board/issues/34) OIDC y mínimo privilegio | Módulo `github_actions` con roles audit/deploy separados y confianza limitada a la rama `main` (subject inmutable con IDs y formato legacy) | `terraform fmt` y `terraform validate` correctos | [`evidence/04-security-rgpd.txt`](evidence/04-security-rgpd.txt) |
 | [#35](https://github.com/Mamarco13/Crime-Board/issues/35) Auditoría Reconciler | Job `audit`: `terraform plan -detailed-exitcode`; exit 0 sigue, 1 falla, 2 bloquea | Workflow validado sintácticamente | [`evidence/02-reconciler-audit-drift.txt`](evidence/02-reconciler-audit-drift.txt) |
-| [#36](https://github.com/Mamarco13/Crime-Board/issues/36) Deploy SSM/verify/rollback | Jobs `deploy`, `verify`, `rollback` con polling SSM y tags en la instancia | Workflow validado sintácticamente | [`evidence/01-ci-cd-pipeline.txt`](evidence/01-ci-cd-pipeline.txt), [`evidence/03-deploy-verify.txt`](evidence/03-deploy-verify.txt) |
+| [#36](https://github.com/Mamarco13/Crime-Board/issues/36) Deploy SSM/verify/rollback | Jobs `deploy`, `verify`, `rollback` con polling SSM y tags en la instancia | Workflow validado sintácticamente | [`evidence/01-ci-cd-pipeline.txt`](evidence/01-ci-cd-pipeline.txt), [`evidence/03-deploy-verify.txt`](evidence/03-deploy-verify.txt), [`evidence/08-rollback-test.txt`](evidence/08-rollback-test.txt) |
 | [#37](https://github.com/Mamarco13/Crime-Board/issues/37) Borrado RGPD | Purga de valoraciones, anonimización de autoría y coordinación en User Service; logs sin nombres | Pruebas de rating (6), user (7) y level (21) en verde | [`evidence/06-rgpd-live-delete.txt`](evidence/06-rgpd-live-delete.txt) |
-| [#38](https://github.com/Mamarco13/Crime-Board/issues/38) Documentación y apagado | Este README, `rgpd.md`, README principal e `infra/README.md` | Revisión de enlaces y comandos | [`evidence/01`–`07`](evidence/) y [`evidence/07-teardown.txt`](evidence/07-teardown.txt) |
+| [#38](https://github.com/Mamarco13/Crime-Board/issues/38) Documentación y apagado | Este README, `rgpd.md`, README principal e `infra/README.md` | Revisión de enlaces y comandos | [`evidence/01`–`08`](evidence/) y [`evidence/07-teardown.txt`](evidence/07-teardown.txt) |
 
 ## 4. Secrets y variables de GitHub
 
@@ -199,6 +199,12 @@ secretos, `.env`, claves ni planes completos:
    30 recursos del laboratorio y 7 del backend; verificación independiente sin
    EC2, EBS, snapshots, EIP, VPC, secretos, buckets ni IAM/OIDC; budget 1 USD
    con gasto real 0,0 USD y previsión 0,002 USD.
+8. [`08-rollback-test.txt`](evidence/08-rollback-test.txt): prueba live del
+   28/12/2026 en una segunda ventana. Con `sha-41ceaa8` como versión estable y
+   `sha-b0f8344` como nuevo objetivo, un fallo controlado de healthcheck
+   (frontend detenido tras el deploy) hizo fallar `verify` y el job
+   `rollback` restauró el tag `sha-41ceaa8` con los 8 contenedores sanos,
+   proxy operativo y teardown final sin recursos.
 
 Ajustes de reproducibilidad detectados y corregidos durante la ventana:
 `terraform_wrapper: false` en `setup-terraform` para preservar el código de
@@ -226,10 +232,13 @@ produce cambios espurios entre Windows y el runner Linux.
   no una decisión automática de CD.
 - El EBS del laboratorio no tiene snapshots automáticos; los datos de la demo
   son sintéticos y se destruyen en el apagado.
-- La ruta de rollback está implementada y validada sintácticamente, pero en la
-  ventana real no se forzó un fallo de healthcheck para no introducir
-  indisponibilidad; la evidencia live cubre despliegue, verificación y bloqueo
-  por deriva con reconciliación manual.
+- El rollback se verificó en vivo el 28/12/2026 (ver
+  [`evidence/08-rollback-test.txt`](evidence/08-rollback-test.txt)); requiere
+  que exista un `previous-image-tag` anterior, por lo que en el primer
+  despliegue sobre una instancia nueva no hay versión previa a la que volver.
+  El archivo auxiliar `current-commit` puede conservar el último SHA
+  solicitado tras un rollback; la referencia efectiva es `current-image-tag`
+  y las imágenes de los contenedores.
 - El laboratorio se destruyó al finalizar (incluido el backend S3): no queda
   ningún recurso facturable activo, aunque la facturación de AWS puede
   reflejarse con retraso.
