@@ -20,6 +20,18 @@ variable "github_branch" {
   default     = "main"
 }
 
+variable "github_owner_id" {
+  description = "ID numérico inmutable del propietario en GitHub (aparece en el claim sub)."
+  type        = string
+  default     = ""
+}
+
+variable "github_repository_id" {
+  description = "ID numérico inmutable del repositorio en GitHub (aparece en el claim sub)."
+  type        = string
+  default     = ""
+}
+
 variable "github_oidc_provider_arn" {
   description = "ARN de un proveedor OIDC de GitHub ya existente. Vacío para crear uno."
   type        = string

@@ -8,8 +8,11 @@
 # =============================================================================
 
 locals {
-  oidc_url = "https://token.actions.githubusercontent.com"
-  subject  = "repo:${var.github_repository}:ref:refs/heads/${var.github_branch}"
+  oidc_url          = "https://token.actions.githubusercontent.com"
+  repository_parts  = split("/", var.github_repository)
+  legacy_subject    = "repo:${var.github_repository}:ref:refs/heads/${var.github_branch}"
+  immutable_subject = length(var.github_owner_id) > 0 && length(var.github_repository_id) > 0 ? "repo:${local.repository_parts[0]}@${var.github_owner_id}/${local.repository_parts[1]}@${var.github_repository_id}:ref:refs/heads/${var.github_branch}" : ""
+  allowed_subjects  = compact([local.legacy_subject, local.immutable_subject])
 
   create_oidc_provider = var.github_oidc_provider_arn == ""
 }
@@ -57,7 +60,7 @@ data "aws_iam_policy_document" "assume_github" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.subject]
+      values   = local.allowed_subjects
     }
   }
 }

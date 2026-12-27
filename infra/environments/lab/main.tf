@@ -74,6 +74,8 @@ module "github_actions" {
   aws_region               = var.aws_region
   github_repository        = var.github_repository
   github_branch            = var.github_branch
+  github_owner_id          = var.github_owner_id
+  github_repository_id     = var.github_repository_id
   github_oidc_provider_arn = var.github_oidc_provider_arn
   state_bucket_name        = var.terraform_state_bucket
   state_key                = var.terraform_state_key
