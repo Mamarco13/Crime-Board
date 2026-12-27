@@ -1,0 +1,316 @@
+﻿=== AWS identidad y region ===
+region=eu-west-1
+=== EC2 ===
+{
+    "Id": "i-0daa0ac68751e690c",
+    "Type": "t3.micro",
+    "State": "running",
+    "AZ": "eu-west-1a",
+    "ImageId": "ami-01552ab9e4036d558",
+    "KeyName": null,
+    "SecurityGroups": [
+        "sg-00843a5bc02f7a1aa"
+    ]
+}
+
+=== Security group ingress aceptado (sin SSH/22) ===
+[
+    {
+        "Name": "crime-board-hito3-lab-app-20261227161942689600000007",
+        "Ingress": [
+            {
+                "IpProtocol": "tcp",
+                "FromPort": 8001,
+                "ToPort": 8001,
+                "UserIdGroupPairs": [],
+                "IpRanges": [
+                    {
+                        "Description": "Puerto de aplicacion 8001 (solo operador)",
+                        "CidrIp": "85.57.254.64/32"
+                    }
+                ],
+                "Ipv6Ranges": [],
+                "PrefixListIds": []
+            },
+            {
+                "IpProtocol": "tcp",
+                "FromPort": 8004,
+                "ToPort": 8004,
+                "UserIdGroupPairs": [],
+                "IpRanges": [
+                    {
+                        "Description": "Puerto de aplicacion 8004 (solo operador)",
+                        "CidrIp": "85.57.254.64/32"
+                    }
+                ],
+                "Ipv6Ranges": [],
+                "PrefixListIds": []
+            },
+            {
+                "IpProtocol": "tcp",
+                "FromPort": 8000,
+                "ToPort": 8000,
+                "UserIdGroupPairs": [],
+                "IpRanges": [
+                    {
+                        "Description": "Puerto de aplicacion 8000 (solo operador)",
+                        "CidrIp": "85.57.254.64/32"
+                    }
+                ],
+                "Ipv6Ranges": [],
+                "PrefixListIds": []
+            },
+            {
+                "IpProtocol": "tcp",
+                "FromPort": 8003,
+                "ToPort": 8003,
+                "UserIdGroupPairs": [],
+                "IpRanges": [
+                    {
+                        "Description": "Puerto de aplicacion 8003 (solo operador)",
+                        "CidrIp": "85.57.254.64/32"
+                    }
+                ],
+                "Ipv6Ranges": [],
+                "PrefixListIds": []
+            },
+            {
+                "IpProtocol": "tcp",
+                "FromPort": 8002,
+                "ToPort": 8002,
+                "UserIdGroupPairs": [],
+                "IpRanges": [
+                    {
+                        "Description": "Puerto de aplicacion 8002 (solo operador)",
+                        "CidrIp": "85.57.254.64/32"
+                    }
+                ],
+                "Ipv6Ranges": [],
+                "PrefixListIds": []
+            }
+        ]
+    }
+]
+
+=== EBS cifrado ===
+[
+    {
+        "Id": "vol-0fb6076b005645754",
+        "Size": 8,
+        "Type": "gp3",
+        "Encrypted": true,
+        "AZ": "eu-west-1a"
+    },
+    {
+        "Id": "vol-0cbd64bc8636ee3e4",
+        "Size": 8,
+        "Type": "gp3",
+        "Encrypted": true,
+        "AZ": "eu-west-1a"
+    }
+]
+
+=== Bucket S3 de estado ===
+bucket=crime-board-tfstate-85b9e96e
+{
+    "LocationConstraint": "eu-west-1"
+}
+
+{
+    "Status": "Enabled"
+}
+
+{
+    "ServerSideEncryptionConfiguration": {
+        "Rules": [
+            {
+                "ApplyServerSideEncryptionByDefault": {
+                    "SSEAlgorithm": "AES256"
+                },
+                "BucketKeyEnabled": true,
+                "BlockedEncryptionTypes": {
+                    "EncryptionType": [
+                        "SSE-C"
+                    ]
+                }
+            }
+        ]
+    }
+}
+
+{
+    "PublicAccessBlockConfiguration": {
+        "BlockPublicAcls": true,
+        "IgnorePublicAcls": true,
+        "BlockPublicPolicy": true,
+        "RestrictPublicBuckets": true
+    }
+}
+
+=== Secrets Manager (solo metadatos, sin valores) ===
+[
+    {
+        "Name": "crime-board-hito3-lab/app",
+        "ARN": "arn:aws:secretsmanager:eu-west-1:815018697615:secret:crime-board-hito3-lab/app-1hhqNp"
+    }
+]
+
+=== Proveedor OIDC GitHub ===
+{
+    "OpenIDConnectProviderList": [
+        {
+            "Arn": "arn:aws:iam::815018697615:oidc-provider/token.actions.githubusercontent.com"
+        }
+    ]
+}
+
+=== Trust policies (roles audit y deploy) ===
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowGitHubActionsOIDC",
+            "Effect": "Allow",
+            "Principal": {
+                "Federated": "arn:aws:iam::815018697615:oidc-provider/token.actions.githubusercontent.com"
+            },
+            "Action": "sts:AssumeRoleWithWebIdentity",
+            "Condition": {
+                "StringEquals": {
+                    "token.actions.githubusercontent.com:sub": [
+                        "repo:Mamarco13/Crime-Board:ref:refs/heads/main",
+                        "repo:Mamarco13@123667656/Crime-Board@1420554255:ref:refs/heads/main"
+                    ],
+                    "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+                }
+            }
+        }
+    ]
+}
+
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowGitHubActionsOIDC",
+            "Effect": "Allow",
+            "Principal": {
+                "Federated": "arn:aws:iam::815018697615:oidc-provider/token.actions.githubusercontent.com"
+            },
+            "Action": "sts:AssumeRoleWithWebIdentity",
+            "Condition": {
+                "StringEquals": {
+                    "token.actions.githubusercontent.com:sub": [
+                        "repo:Mamarco13/Crime-Board:ref:refs/heads/main",
+                        "repo:Mamarco13@123667656/Crime-Board@1420554255:ref:refs/heads/main"
+                    ],
+                    "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+                }
+            }
+        }
+    ]
+}
+
+=== Politica inline rol audit ===
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": [
+                "s3:ListBucket",
+                "s3:GetEncryptionConfiguration",
+                "s3:GetBucketVersioning",
+                "s3:GetBucketTagging",
+                "s3:GetBucketPublicAccessBlock",
+                "s3:GetBucketPolicy",
+                "s3:GetBucketOwnershipControls",
+                "s3:GetBucketLocation"
+            ],
+            "Effect": "Allow",
+            "Resource": "arn:aws:s3:::crime-board-tfstate-85b9e96e",
+            "Sid": "ReadTerraformStateBucket"
+        },
+        {
+            "Action": [
+                "s3:PutObject",
+                "s3:GetObject",
+                "s3:DeleteObject"
+            ],
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:s3:::crime-board-tfstate-85b9e96e/hito3/lab/terraform.tfstate.tflock",
+                "arn:aws:s3:::crime-board-tfstate-85b9e96e/hito3/lab/terraform.tfstate"
+            ],
+            "Sid": "ReadAndLockTerraformState"
+        },
+        {
+            "Action": "ec2:Describe*",
+            "Effect": "Allow",
+            "Resource": "*",
+            "Sid": "ReadComputeAndNetwork"
+        },
+        {
+            "Action": [
+                "iam:ListRolePolicies",
+                "iam:ListInstanceProfilesForRole",
+                "iam:ListAttachedRolePolicies",
+                "iam:GetRolePolicy",
+                "iam:GetRole",
+                "iam:GetInstanceProfile"
+            ],
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:iam::815018697615:role/crime-board-hito3-lab-*",
+                "arn:aws:iam::815018697615:instance-profile/crime-board-hito3-lab-*"
+            ],
+            "Sid": "ReadIamMetadata"
+        },
+        {
+            "Action": [
+                "iam:ListOpenIDConnectProviders",
+                "iam:GetPolicy",
+                "iam:GetOpenIDConnectProvider"
+            ],
+            "Effect": "Allow",
+            "Resource": "*",
+            "Sid": "ReadIamOidcAndManagedPolicies"
+        },
+        {
+            "Action": [
+                "secretsmanager:ListSecretVersionIds",
+                "secretsmanager:GetSecretValue",
+                "secretsmanager:GetResourcePolicy",
+                "secretsmanager:DescribeSecret"
+            ],
+            "Effect": "Allow",
+            "Resource": "arn:aws:secretsmanager:eu-west-1:815018697615:secret:crime-board-hito3-lab*",
+            "Sid": "ReadSecretMetadata"
+        }
+    ]
+}
+
+=== Politica inline rol deploy ===
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": "ssm:SendCommand",
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:ssm:eu-west-1::document/AWS-RunShellScript",
+                "arn:aws:ec2:eu-west-1:815018697615:instance/i-0daa0ac68751e690c"
+            ],
+            "Sid": "SendCommandsToLabInstance"
+        },
+        {
+            "Action": "ssm:GetCommandInvocation",
+            "Effect": "Allow",
+            "Resource": "*",
+            "Sid": "ReadCommandResult"
+        }
+    ]
+}
+
+=== GitHub Actions secret names / variables (sin valores de secretos) ===
+secrets=AWS_AUDIT_ROLE_ARN,AWS_DEPLOY_ROLE_ARN,TF_STATE_BUCKET,TF_STATE_KEY,TF_VAR_ALLOWED_INGRESS_CIDR
+variables=AWS_REGION=eu-west-1,CD_ENABLED=false (false tras la ventana; true durante la prueba)

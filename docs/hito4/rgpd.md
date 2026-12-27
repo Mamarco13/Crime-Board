@@ -70,6 +70,14 @@ describe las medidas técnicas implementadas y los límites del laboratorio.
 5. Repetir las purgas internas es seguro: devuelven conteos `0` si ya no hay
    datos que eliminar.
 
+Verificación en vivo del 27/12/2026: alta, login y voto de una cuenta de prueba;
+borrado con `DELETE /api/users/{user_id}` (204); login y `/api/users/me`
+posteriores rechazados con 401; resumen de valoraciones restaurado al valor
+anterior a la purga. Evidencia no sensible en
+[`evidence/06-rgpd-live-delete.txt`](evidence/06-rgpd-live-delete.txt). La
+región `eu-west-1`, el cifrado y la ausencia de SSH están en
+[`evidence/04-security-rgpd.txt`](evidence/04-security-rgpd.txt).
+
 ### Variables necesarias en User Service
 
 `PROGRESS_SERVICE_URL`, `RATING_SERVICE_URL` y
@@ -113,3 +121,6 @@ esas llamadas se omiten (comportamiento documentado de desarrollo).
 - Endpoints internos protegidos por clave compartida y operaciones idempotentes.
 - Reducción de nombres de usuario en logs de User y Rating Service.
 - Documentación de la región UE y de los límites del laboratorio.
+- Evidencias de residencia en UE, configuración segura y teardown en
+  [`evidence/04-security-rgpd.txt`](evidence/04-security-rgpd.txt) y
+  [`evidence/07-teardown.txt`](evidence/07-teardown.txt).

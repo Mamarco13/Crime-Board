@@ -1,0 +1,46 @@
+=== AUDITORIA DEL RECONCILER: ESTADO LIMPIO, DERIVA Y RECONCILIACION ===
+Fecha: 2026-12-27 (UTC)
+
+1) Auditoria limpia final (CD run 52142655897)
+   Job 'Auditoria Terraform del Reconciler': success.
+   Salida clave:
+     No changes. Your infrastructure matches the configuration.
+     Auditoria limpia: sin cambios de infraestructura.
+   terraform plan -detailed-exitcode devolvio 0.
+
+2) Deriva inducida manualmente
+   Recurso: EC2 i-0daa0ac68751e690c
+   Comando: aws ec2 create-tags --resources i-0daa0ac68751e690c --tags Key=Name,Value=DRIFT-HITO4-DEMO
+   Etiqueta esperada por Terraform: crime-board-hito3-lab-docker-host
+   Etiqueta tras cambio manual: DRIFT-HITO4-DEMO
+
+   CI rerun: 52141363671 | https://github.com/Mamarco13/Crime-Board/actions/runs/52141363671
+   CD run: 52142238206 | https://github.com/Mamarco13/Crime-Board/actions/runs/52142238206
+   Resultado CD: completed/failure
+   Jobs:
+  - Comprobar condiciones y CD_ENABLED: completed/success
+  - Auditoría Terraform del Reconciler: completed/failure
+  - Despliegue inmutable por SSM: completed/skipped
+  - Verificar imágenes y salud: completed/skipped
+  - Rollback al tag anterior: completed/skipped
+   Salida clave del job de auditoria:
+     ~ "Name" = "DRIFT-HITO4-DEMO" -> "crime-board-hito3-lab-docker-host"
+     Plan: 0 to add, 1 to change, 0 to destroy.
+     Terraform propone cambios (exit 2). Se bloquea el despliegue hasta revision humana.
+     Process completed with exit code 1.
+   Deploy, verify y rollback quedaron skipped: el despliegue no se ejecuto.
+
+3) Reconciliacion humana y comprobacion posterior
+   Comando: terraform apply -auto-approve ... (mismas variables del laboratorio)
+   Resultado: APPLY_EXIT=0; etiqueta Name restaurada a crime-board-hito3-lab-docker-host.
+   terraform plan -detailed-exitcode posterior:
+     === PLAN TRAS RECONCILIACION ===
+     Fecha: 
+     2026-12-27T17:11:19Z
+     Exit code: 
+     0
+     
+     module.compute.aws_instance.host: Refreshing state... [id=i-0daa0ac68751e690c] module.network.aws_route_table_association.public[0]: Refreshing state... [id=rtbassoc-0710f3fcf2ff1207e] module.compute.aws_volume_attachment.data: Refreshing state... [id=vai-1747531314] module.github_actions[0].data.aws_iam_policy_document.deploy: Reading... module.github_actions[0].data.aws_iam_policy_document.deploy: Read complete after 0s [id=163121749] module.github_actions[0].aws_iam_role_policy.deploy: Refreshing state... [id=crime-board-hito3-lab-github-deploy:ssm-deploy-instance-only]  No changes. Your infrastructure matches the configuration.  Terraform has compared your real infrastructure against your configuration and found no differences, so no changes are needed. Releasing state lock. This may take a few moments...
+
+4) CD limpio posterior a la reconciliacion
+   CD run 52142655897: success; audit exit 0; deploy y verify success.
