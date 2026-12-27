@@ -1,0 +1,3 @@
+# Plantillas y scripts shell deben usar LF en cualquier plataforma
+*.tftpl text eol=lf
+*.sh text eol=lf
