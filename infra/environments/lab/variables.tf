@@ -107,6 +107,18 @@ variable "github_branch" {
   default     = "main"
 }
 
+variable "github_owner_id" {
+  description = "ID numérico inmutable del propietario de GitHub."
+  type        = string
+  default     = "123667656"
+}
+
+variable "github_repository_id" {
+  description = "ID numérico inmutable del repositorio de GitHub."
+  type        = string
+  default     = "1420554255"
+}
+
 variable "github_oidc_provider_arn" {
   description = "ARN de un proveedor OIDC de GitHub existente. Vacío para crear uno."
   type        = string
