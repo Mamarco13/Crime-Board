@@ -82,13 +82,12 @@ jobs:
         env:
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
           TF_STATE_KEY: ${{ secrets.TF_STATE_KEY }}
-          TF_VAR_allowed_ingress_cidr: ${{ secrets.TF_VAR_ALLOWED_INGRESS_CIDR }}
           TF_VAR_terraform_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
           TF_VAR_aws_region: ${{ env.AWS_REGION }}
         run: |
           set -euo pipefail
-          if [[ -z "$TF_STATE_BUCKET" || -z "$TF_STATE_KEY" || -z "$TF_VAR_allowed_ingress_cidr" ]]; then
-            echo "Faltan secrets TF_STATE_BUCKET, TF_STATE_KEY o TF_VAR_ALLOWED_INGRESS_CIDR" >&2
+          if [[ -z "$TF_STATE_BUCKET" || -z "$TF_STATE_KEY" ]]; then
+            echo "Faltan secrets TF_STATE_BUCKET o TF_STATE_KEY" >&2
             exit 1
           fi
           cd infra/environments/lab
@@ -100,6 +99,12 @@ jobs:
           use_lockfile = true
           EOF
           terraform init -backend-config=backend.hcl -input=false -no-color
+          allowed_cidr="$(terraform output -raw allowed_ingress_cidr)"
+          if [[ -z "$allowed_cidr" || "$allowed_cidr" == "null" ]]; then
+            echo "No se obtuvo allowed_ingress_cidr del estado de Terraform" >&2
+            exit 1
+          fi
+          export TF_VAR_allowed_ingress_cidr="$allowed_cidr"
           set +e
           terraform plan -detailed-exitcode -input=false -no-color -lock-timeout=60s
           code=$?

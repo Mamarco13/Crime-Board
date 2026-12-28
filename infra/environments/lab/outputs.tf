@@ -77,3 +77,8 @@ output "github_deploy_role_arn" {
   description = "Rol IAM de despliegue SSM para GitHub Actions (vacío si OIDC no está activado)."
   value       = try(module.github_actions[0].deploy_role_arn, "")
 }
+
+output "allowed_ingress_cidr" {
+  description = "CIDR del operador con el que se aplicó el laboratorio; el CD lo lee del estado."
+  value       = var.allowed_ingress_cidr
+}

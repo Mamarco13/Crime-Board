@@ -77,10 +77,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\lab-up.ps1 -
 ```
 
 Los scripts levantan la **infraestructura** (VPC, EC2, EBS, secretos y, en el
-Hito 4, roles OIDC de GitHub Actions). `lab-up.ps1` pasa automáticamente el
-bucket de estado al módulo `github_actions` e imprime los ARN `Audit ARN` y
+Hito 4, roles OIDC de GitHub Actions). El bucket de estado tiene nombre
+determinista por cuenta (`crime-board-tfstate-<account-id>`), por lo que
+`TF_STATE_BUCKET` no cambia entre ventanas; `lab-up.ps1` lo pasa
+automáticamente al módulo `github_actions` e imprime los ARN `Audit ARN` y
 `Deploy ARN`; si aplicas Terraform a mano, define `terraform_state_bucket` en
-`terraform.tfvars`. El stack de aplicación se despliega después con
+`terraform.tfvars`. El CIDR del operador se publica como output
+`allowed_ingress_cidr` y el CD lo lee del estado, sin secret dinámico. El stack de aplicación se despliega después con
 `deploy/compose.prod.yaml` (CD por SSM), o se arranca en local con el
 `compose.yaml` del Hito 2:
 
