@@ -78,9 +78,8 @@ Configurar en `Mamarco13/Crime-Board` → Settings → Secrets and variables →
 |---|---|
 | `AWS_AUDIT_ROLE_ARN` | ARN que imprime `lab-up.ps1` como `Audit ARN` |
 | `AWS_DEPLOY_ROLE_ARN` | ARN que imprime `lab-up.ps1` como `Deploy ARN` |
-| `TF_STATE_BUCKET` | Bucket S3 del estado remoto (el mismo de `backend.hcl`) |
-| `TF_STATE_KEY` | Clave del estado, por ejemplo `hito3/lab/terraform.tfstate` |
-| `TF_VAR_ALLOWED_INGRESS_CIDR` | CIDR del operador `/32` con el que se aplicó el laboratorio |
+| `TF_STATE_BUCKET` | Bucket S3 determinista del estado: `crime-board-tfstate-815018697615` |
+| `TF_STATE_KEY` | Clave fija del estado: `hito3/lab/terraform.tfstate` |
 
 **Repository variables:**
 
@@ -96,6 +95,13 @@ Configurar en `Mamarco13/Crime-Board` → Settings → Secrets and variables →
 > crear usuarios IAM con claves. La confianza OIDC acepta el subject inmutable
 > con IDs de propietario/repositorio que emite GitHub actualmente y el formato
 > legacy; `CD_ENABLED` quedó en `false` al terminar la ventana.
+>
+> Los cuatro secrets anteriores son estables entre ventanas: el bucket usa un
+> nombre determinista por cuenta (`crime-board-tfstate-815018697615`), los
+> ARN de rol tienen nombres fijos y la clave de estado es constante. El CIDR
+> del operador ya no es un secret: el job de auditoría lee
+> `terraform output -raw allowed_ingress_cidr` del estado y lo pasa a
+> `terraform plan`, así que no hay que actualizar secrets tras `lab-up`.
 
 ### Visibilidad de GHCR
 

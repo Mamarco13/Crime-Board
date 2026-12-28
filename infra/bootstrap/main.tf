@@ -13,14 +13,12 @@ locals {
     }
   )
 
-  # random_id evita colisiones globales del nombre de bucket entre cuentas y
-  # alumnos sin obligar a inventar un sufijo manual.
-  state_bucket_name = "${var.project_name}-tfstate-${random_id.suffix.hex}"
+  # Nombre determinista por cuenta: el bucket se recrea con el mismo nombre
+  # tras cada teardown, por lo que TF_STATE_BUCKET en GitHub no cambia.
+  state_bucket_name = "${var.project_name}-tfstate-${data.aws_caller_identity.current.account_id}"
 }
 
-resource "random_id" "suffix" {
-  byte_length = 4
-}
+data "aws_caller_identity" "current" {}
 
 # -----------------------------------------------------------------------------
 # Bucket S3: estado remoto cifrado, versionado y sin acceso público
