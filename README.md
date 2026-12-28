@@ -366,5 +366,6 @@ y el borrado están en **[docs/hito4/rgpd.md](docs/hito4/rgpd.md)**.
 - **Verificación (27/12/2026):** CI→CD automático en AWS `eu-west-1`,
   auditoría con `terraform plan -detailed-exitcode`, bloqueo por deriva,
   reconciliación, despliegue `sha-41ceaa8`, rollback live verificado el
-  28/12/2026, borrado RGPD en vivo y teardown completo. Evidencias en
+  28/12/2026, bucket de estado determinista con secrets estables, borrado RGPD
+  en vivo y teardown completo. Evidencias en
   [`docs/hito4/evidence/`](docs/hito4/evidence/).

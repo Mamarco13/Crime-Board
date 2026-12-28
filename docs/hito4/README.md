@@ -1,6 +1,6 @@
 # Hito 4 — Despliegue Continuo, Reconciliación Automatizada y Seguridad
 
-> **Estado:** completado y verificado en AWS (`eu-west-1`) el 27–28/12/2026. CI → CD automático, auditoría Reconciler (limpia y con deriva bloqueada), despliegue inmutable, rollback live, IAM/OIDC, RGPD y teardown están documentados en [`evidence/`](evidence/). Las ventanas se ejecutaron con `CD_ENABLED=true` y se dejó en `false`; todos los recursos AWS fueron destruidos.
+> **Estado:** completado y verificado en AWS (`eu-west-1`) el 27–28/12/2026. CI → CD automático, auditoría Reconciler (limpia y con deriva bloqueada), despliegue inmutable, rollback live, secrets estables, IAM/OIDC, RGPD y teardown están documentados en [`evidence/`](evidence/). Las ventanas se ejecutaron con `CD_ENABLED=true` y se dejó en `false`; todos los recursos AWS fueron destruidos.
 
 Este documento amplía los hitos 1, 2 y 3 sin reemplazarlos. El entorno local del
 Hito 2 sigue usando `compose.yaml`; el Hito 3 conserva su infraestructura
@@ -66,7 +66,7 @@ CD (CD_ENABLED=true)
 | [#35](https://github.com/Mamarco13/Crime-Board/issues/35) Auditoría Reconciler | Job `audit`: `terraform plan -detailed-exitcode`; exit 0 sigue, 1 falla, 2 bloquea | Workflow validado sintácticamente | [`evidence/02-reconciler-audit-drift.txt`](evidence/02-reconciler-audit-drift.txt) |
 | [#36](https://github.com/Mamarco13/Crime-Board/issues/36) Deploy SSM/verify/rollback | Jobs `deploy`, `verify`, `rollback` con polling SSM y tags en la instancia | Workflow validado sintácticamente | [`evidence/01-ci-cd-pipeline.txt`](evidence/01-ci-cd-pipeline.txt), [`evidence/03-deploy-verify.txt`](evidence/03-deploy-verify.txt), [`evidence/08-rollback-test.txt`](evidence/08-rollback-test.txt) |
 | [#37](https://github.com/Mamarco13/Crime-Board/issues/37) Borrado RGPD | Purga de valoraciones, anonimización de autoría y coordinación en User Service; logs sin nombres | Pruebas de rating (6), user (7) y level (21) en verde | [`evidence/06-rgpd-live-delete.txt`](evidence/06-rgpd-live-delete.txt) |
-| [#38](https://github.com/Mamarco13/Crime-Board/issues/38) Documentación y apagado | Este README, `rgpd.md`, README principal e `infra/README.md` | Revisión de enlaces y comandos | [`evidence/01`–`08`](evidence/) y [`evidence/07-teardown.txt`](evidence/07-teardown.txt) |
+| [#38](https://github.com/Mamarco13/Crime-Board/issues/38) Documentación y apagado | Este README, `rgpd.md`, README principal e `infra/README.md` | Revisión de enlaces y comandos | [`evidence/01`–`09`](evidence/) y [`evidence/07-teardown.txt`](evidence/07-teardown.txt) |
 
 ## 4. Secrets y variables de GitHub
 
@@ -211,6 +211,11 @@ secretos, `.env`, claves ni planes completos:
    (frontend detenido tras el deploy) hizo fallar `verify` y el job
    `rollback` restauró el tag `sha-41ceaa8` con los 8 contenedores sanos,
    proxy operativo y teardown final sin recursos.
+9. [`09-stable-secrets.txt`](evidence/09-stable-secrets.txt): bucket de estado
+   determinista `crime-board-tfstate-815018697615`, lectura de
+   `allowed_ingress_cidr` desde el estado de Terraform y CD en verde solo con
+   los 4 secrets estables; `TF_VAR_ALLOWED_INGRESS_CIDR` eliminado. Teardown
+   final sin recursos y budget 1 USD con gasto real 0,0 USD.
 
 Ajustes de reproducibilidad detectados y corregidos durante la ventana:
 `terraform_wrapper: false` en `setup-terraform` para preservar el código de
